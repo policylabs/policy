@@ -268,3 +268,48 @@ func TestReferenceCommitDigest(t *testing.T) {
 		}
 	})
 }
+
+// TestRequirePinnedReferencesDigests checks that a compiler requiring
+// pinned references only takes as pinned a reference with a digest that is
+// checked and cannot be forged. Without the requirement the same references
+// compile, their digests checked.
+func TestRequirePinnedReferencesDigests(t *testing.T) {
+	t.Parallel()
+	leaf := []byte(testPolicy("leaf"))
+	sumMD5 := md5.Sum(leaf) //nolint:gosec // Digests of the kind references can carry
+	sum512 := sha512.Sum512(leaf)
+
+	for _, tc := range []struct {
+		name    string
+		digests []string
+		pinned  bool
+	}{
+		{"sha512", []string{"sha512", hex.EncodeToString(sum512[:])}, true},
+		{"md5", []string{"md5", hex.EncodeToString(sumMD5[:])}, false},
+		{"sha1", []string{"sha1", hex.EncodeToString(sha1Of(leaf))}, false},
+		{"git-tree", []string{"gitTree", hex.EncodeToString(sha1Of(leaf))}, false},
+		{"git-commit-of-a-url", []string{"gitCommit", hex.EncodeToString(sha1Of(leaf))}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			docs := map[string][]byte{
+				"mem://leaf": leaf,
+				"mem://set":  setOf(refJSON(t, "mem://leaf", tc.digests...)),
+			}
+
+			_, _, _, err := NewCompiler(
+				WithFetcher(&memFetcher{scheme: "mem", docs: docs}),
+			).CompileLocation("mem://set", noVerify)
+			require.NoError(t, err)
+
+			_, _, _, err = NewCompiler(
+				WithFetcher(&memFetcher{scheme: "mem", docs: docs}), WithPinnedReferences(true),
+			).CompileLocation("mem://set", noVerify)
+			if tc.pinned {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "is not pinned")
+		})
+	}
+}

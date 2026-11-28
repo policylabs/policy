@@ -6,6 +6,8 @@ package v1
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/carabiner-dev/vcslocator"
@@ -100,55 +102,126 @@ func IsContentDigestAlgorithm(algo string) bool {
 	return ok
 }
 
-// ValidateReference returns an error when a remote reference is not pinned:
-// a reference by URL needs a digest in a known algorithm, a reference by VCS
-// locator a digest or a commit. A compiler asked to require pinned
-// references refuses what fails here (RequirePinnedReferences).
+// pinningDigestAlgorithms are the content digest algorithms that pin a
+// reference. MD5 and SHA-1 are left out: their digests are checked like any
+// other, but content can be crafted to collide with them, so they do not
+// make a reference reproducible.
+var pinningDigestAlgorithms = map[intoto.HashAlgorithm]struct{}{
+	intoto.AlgorithmSHA224:     {},
+	intoto.AlgorithmSHA512_224: {},
+	intoto.AlgorithmSHA256:     {},
+	intoto.AlgorithmSHA512_256: {},
+	intoto.AlgorithmSHA384:     {},
+	intoto.AlgorithmSHA512:     {},
+	intoto.AlgorithmSHA3_224:   {},
+	intoto.AlgorithmSHA3_256:   {},
+	intoto.AlgorithmSHA3_384:   {},
+	intoto.AlgorithmSHA3_512:   {},
+	intoto.AlgorithmGitBlob:    {},
+}
+
+// gitCommitRegex matches the full name of a commit, SHA-1 or SHA-256.
+var gitCommitRegex = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
+
+// ValidateReference returns an error when a remote reference is not pinned,
+// that is, when what it resolves to could change without the reference
+// changing. A compiler asked to require pinned references refuses what
+// fails here (RequirePinnedReferences).
+//
+// A reference is pinned by any of:
+//
+//   - A digest of its content the compiler checks, in an algorithm of the
+//     SHA-2 or SHA-3 families, or a gitBlob.
+//   - A VCS locator naming a commit.
+//   - A gitCommit digest on a VCS locator: the reference is read at it.
+//   - Being a self reference, which is read at the revision of its document.
+//
+// Digests in MD5 or SHA-1 are checked but do not pin. Digests in gitTree,
+// gitTag and dirHash, and a gitCommit on a location that is not a VCS
+// locator, cannot be checked and do not pin either.
 func ValidateReference(ref RemoteReference) error {
+	if ref == nil || ref.GetLocation() == nil {
+		return nil
+	}
 	errs := []error{}
 
-	// If the download URL is not a VCS locator, the policy MUST have at least one hash
-	if ref.GetLocation() != nil {
-		uri := ref.GetLocation().GetUri()
-		if uri == "" {
-			uri = ref.GetLocation().GetDownloadLocation()
-		}
+	// A self reference has to be well formed, pinned or not.
+	if err := validateSelfReference(ref); err != nil {
+		errs = append(errs, err)
+	}
 
-		// A self reference has to be well formed, pinned or not.
-		if err := validateSelfReference(ref); err != nil {
-			errs = append(errs, err)
-		}
-
-		// Ensure a remote reference hash a hash or digest
-		if len(ref.GetLocation().GetDigest()) == 0 {
-			switch {
-			case IsSelfReference(uri):
-				// Nothing to require: a self reference is read at the
-				// revision of the document it is in.
-			case strings.HasPrefix(uri, "git+"):
-				// VCS locators can have a commit or a hash
-				l := vcslocator.Locator(uri)
-				parts, err := l.Parse()
-				if err != nil {
-					errs = append(errs, fmt.Errorf("parsing VCS locator: %w", err))
-				} else if parts.Commit == "" {
-					errs = append(errs, errors.New("remoter policies referenced by VCS locator require a digest or commit hash"))
-				}
-			case uri != "":
-				errs = append(errs, errors.New("remote policies referenced by URL require at least one hash"))
-			}
-		} else {
-			for algo := range ref.GetLocation().GetDigest() {
-				if _, ok := intoto.HashAlgorithms[algo]; !ok {
-					errs = append(errs, fmt.Errorf("unknown algorithm %q in reference digest", algo))
-				}
-			}
+	digests := ref.GetLocation().GetDigest()
+	for algo := range digests {
+		if _, ok := intoto.HashAlgorithms[algo]; !ok {
+			errs = append(errs, fmt.Errorf("unknown algorithm %q in reference digest", algo))
 		}
 	}
 
-	// TODO Check hash algorithms to be valid (from the intoto catalog)
+	// A self reference is read at the revision of the document it is in,
+	// there is nothing else to require of it.
+	source := ref.GetSourceURL()
+	if IsSelfReference(ref.GetLocation().GetUri()) || source == "" {
+		return errors.Join(errs...)
+	}
 
+	for algo, value := range digests {
+		if _, ok := pinningDigestAlgorithms[intoto.HashAlgorithm(algo)]; ok && value != "" {
+			return errors.Join(errs...)
+		}
+	}
+
+	if strings.HasPrefix(source, "git+") {
+		parts, err := vcslocator.Locator(source).Parse()
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("parsing VCS locator: %w", err))
+		case parts.Commit != "":
+			// Pinned by the commit of the locator
+		case gitCommitRegex.MatchString(digests[string(intoto.AlgorithmGitCommit)]):
+			// Pinned by the commit of the digest, where it is read at
+		default:
+			errs = append(errs, fmt.Errorf(
+				"a reference by VCS locator needs a commit, in the locator or as a gitCommit digest, "+
+					"or a digest of its content in sha256 or another SHA-2 or SHA-3 algorithm%s",
+				notPinningDigests(digests),
+			))
+		}
+		return errors.Join(errs...)
+	}
+
+	errs = append(errs, fmt.Errorf(
+		"a reference by URL needs a digest of its content in sha256 or another SHA-2 or SHA-3 algorithm%s",
+		notPinningDigests(digests),
+	))
 	return errors.Join(errs...)
+}
+
+// notPinningDigests describes the digests of a reference that do not pin
+// it, to complete the error of a reference that has nothing else.
+func notPinningDigests(digests map[string]string) string {
+	weak, unchecked := []string{}, []string{}
+	for algo := range digests {
+		_, pins := pinningDigestAlgorithms[intoto.HashAlgorithm(algo)]
+		switch {
+		case pins:
+			// Only here with an empty value
+		case IsContentDigestAlgorithm(algo):
+			weak = append(weak, algo)
+		default:
+			unchecked = append(unchecked, algo)
+		}
+	}
+	slices.Sort(weak)
+	slices.Sort(unchecked)
+
+	msg := ""
+	if len(weak) > 0 {
+		msg += fmt.Sprintf(" (%s digests are checked but too weak to pin it)", strings.Join(weak, ", "))
+	}
+	if len(unchecked) > 0 {
+		msg += fmt.Sprintf(" (%s digests cannot be checked here)", strings.Join(unchecked, ", "))
+	}
+	return msg
 }
 
 // Validate validates the policy structure to ensure fields and structural values
