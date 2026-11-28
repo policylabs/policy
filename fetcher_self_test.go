@@ -75,9 +75,11 @@ func (tr *testRepo) tag(name, commit, message string) {
 }
 
 // locator returns the locator of a path of the repository at a revision,
-// both optional.
+// both optional. The URL of the repository is built by vcslocator, which
+// writes a Windows path as file:///C:/dir: written as file://C:/dir the
+// drive would be read as the host of the URL.
 func (tr *testRepo) locator(revision, path string) string {
-	l := "git+file://" + filepath.ToSlash(tr.dir)
+	l := "git+" + string(vcslocator.NewFromPath(tr.dir))
 	if revision != "" {
 		l += "@" + revision
 	}
