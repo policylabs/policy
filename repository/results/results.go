@@ -5,7 +5,8 @@
 // evidence carried in the results of a policy evaluation.
 //
 // When a verifier is asked to, it records with its results the attestations
-// each tenet was evaluated on: the content of each one travels in the
+// the policies were evaluated on, the ones each tenet read and the ones that
+// linked the subjects of a chain: the content of each one travels in the
 // resource descriptor that references it. This repository reads results
 // attestations and gives those attestations back, so the same verification
 // can be run again from the results alone, without going to where the
@@ -249,7 +250,7 @@ func (c *Collector) origins() ([]*intoto.ResourceDescriptor, error) {
 		}
 		found := false
 		for _, att := range attestations {
-			refs, err := statementRefs(att)
+			refs, err := evidenceRefs(att)
 			if err != nil {
 				return nil, fmt.Errorf("reading %s: %w", path, err)
 			}
@@ -257,8 +258,7 @@ func (c *Collector) origins() ([]*intoto.ResourceDescriptor, error) {
 				continue
 			}
 			found = true
-			for _, ref := range refs {
-				origin := ref.GetAttestation()
+			for _, origin := range refs {
 				// An attestation used more than once is referenced each
 				// time, but its content need only travel in one of the
 				// references: the others say which it is by its digest.
@@ -299,9 +299,9 @@ func readAttestations(path string) ([]attestation.Envelope, error) {
 	return envelope.Parsers.ParseFiles([]string{path})
 }
 
-// statementRefs returns the references to the evidence a results attestation
+// evidenceRefs returns the references to the evidence a results attestation
 // records, nil when the attestation is not one of results.
-func statementRefs(att attestation.Envelope) ([]*papi.StatementRef, error) {
+func evidenceRefs(att attestation.Envelope) ([]*intoto.ResourceDescriptor, error) {
 	pred := att.GetPredicate()
 	if pred == nil {
 		return nil, nil
@@ -329,16 +329,32 @@ func statementRefs(att attestation.Envelope) ([]*papi.StatementRef, error) {
 		return nil, nil
 	}
 
-	refs := []*papi.StatementRef{}
+	// Evidence is referenced in two places: by the tenets, for the
+	// attestations they were evaluated on, and by the links of a chain,
+	// for the attestations that led from one subject to the next.
+	refs := []*intoto.ResourceDescriptor{}
+	chain := func(links []*papi.ChainedSubject) {
+		for _, link := range links {
+			if rd := link.GetLink().GetAttestation(); rd != nil {
+				refs = append(refs, rd)
+			}
+		}
+	}
 	collect := func(results []*papi.Result) {
 		for _, result := range results {
+			chain(result.GetChain())
 			for _, eval := range result.GetEvalResults() {
-				refs = append(refs, eval.GetStatements()...)
+				for _, ref := range eval.GetStatements() {
+					if rd := ref.GetAttestation(); rd != nil {
+						refs = append(refs, rd)
+					}
+				}
 			}
 		}
 	}
 	collect(set.GetResults())
 	for _, group := range set.GetGroups() {
+		chain(group.GetChain())
 		for _, block := range group.GetEvalResults() {
 			collect(block.GetResults())
 		}

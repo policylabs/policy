@@ -426,3 +426,49 @@ func TestErrors(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }
+
+// The attestations that linked the subjects of a chain are evidence too:
+// they are served from the chain links of results and of groups, with the
+// ones the tenets read.
+func TestChainEvidence(t *testing.T) {
+	t.Parallel()
+	const typeSBOM, typeTag = "https://example.com/sbom/v1", "https://example.com/tag/v1"
+	sbom := kept(t, statement(typeSBOM, digestArtifact, `{"packages":1}`))
+	tag := kept(t, dsse(statement(typeTag, digestCommit, `{"name":"v1"}`)))
+	scan := kept(t, dsse(statement(typeScan, digestCommit, `{"findings":0}`)))
+
+	link := func(ref *papi.StatementRef) *papi.ChainedSubject {
+		return &papi.ChainedSubject{Link: &papi.ChainedSubjectLink{Type: ref.GetType(), Attestation: ref.GetAttestation()}}
+	}
+	set := &papi.ResultSet{
+		Results: []*papi.Result{
+			{
+				Chain:       []*papi.ChainedSubject{link(sbom)},
+				EvalResults: []*papi.EvalResult{{Id: "scanned", Statements: []*papi.StatementRef{scan}}},
+			},
+			// A second policy that followed the same chain references the
+			// link without its content.
+			{
+				Chain:       []*papi.ChainedSubject{link(digestOnly(sbom)), {}, nil},
+				EvalResults: []*papi.EvalResult{{Id: "again", Statements: []*papi.StatementRef{digestOnly(scan)}}},
+			},
+		},
+		Groups: []*papi.ResultGroup{{
+			Chain: []*papi.ChainedSubject{link(tag)},
+		}},
+	}
+
+	c, err := New(WithPath(writeResults(t, set)))
+	require.NoError(t, err)
+	envs, err := c.Fetch(t.Context(), attestation.FetchOptions{})
+	require.NoError(t, err)
+	require.Equal(t, []string{typeSBOM, typeScan, typeTag}, types(envs))
+	require.JSONEq(t, `{"packages":1}`, string(envs[0].GetPredicate().GetData()))
+
+	// The link of a chain is found by the subject it was read for
+	bySubject, err := c.FetchBySubject(t.Context(), attestation.FetchOptions{}, []attestation.Subject{
+		&intoto.ResourceDescriptor{Digest: map[string]string{"sha256": digestArtifact}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{typeSBOM}, types(bySubject))
+}
