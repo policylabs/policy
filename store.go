@@ -76,11 +76,14 @@ func (rs *refStore) StoreReferenceWithReturn(ref api.RemoteReference) (*api.Poli
 
 	contentHash := fmt.Sprintf("%x", h.Sum(nil))
 
+	// Check the digests the reference came with against the content
+	if err := verifyReferenceDigests(ref, ref.GetLocation().GetContent(), contentHash); err != nil {
+		return nil, nil, nil, err
+	}
+
 	// If the ref is missing its sha256 digest, generate it
 	if _, ok := ref.GetLocation().GetDigest()[string(intoto.AlgorithmSHA256)]; !ok {
 		ref.GetLocation().GetDigest()[string(intoto.AlgorithmSHA256)] = contentHash
-	} else if contentHash != ref.GetLocation().GetDigest()[string(intoto.AlgorithmSHA256)] {
-		return nil, nil, nil, fmt.Errorf("policy sha256 digest does not match content")
 	}
 
 	// TODO(puerco) Here the reference should be augmented if it already exists
@@ -306,34 +309,49 @@ func (rs *refStore) GetRemoteRefBySHA256(sha string) api.RemoteReference {
 	return nil
 }
 
-// GetReferencedPolicy
+// GetReferencedPolicy returns the stored policy a reference points to, nil
+// when there is none. The digests of the reference are checked against the
+// stored content it resolves to: content is stored once and found again by
+// other references, which can expect something else of it.
 func (rs *refStore) GetReferencedPolicy(ref api.RemoteReference) (*api.Policy, error) {
 	// Try finding the policy by indexed ID
 	if p := rs.GetPolicyByID(ref.GetId()); p != nil {
-		return p, nil
+		return p, rs.verifyStored(ref, rs.ids[ref.GetId()])
 	}
 
 	if p := rs.GetPolicyByURL(ref.GetSourceURL()); p != nil {
-		return p, nil
+		return p, rs.verifyStored(ref, rs.urls[ref.GetSourceURL()])
 	}
 
 	// Can't locate it through any other means
 	return nil, nil
 }
 
-// GetReferencedPolicy
+// GetReferencedGroup returns the stored policy group a reference points to,
+// nil when there is none. As with policies, the digests of the reference
+// are checked against the stored content.
 func (rs *refStore) GetReferencedGroup(ref api.RemoteReference) (*api.PolicyGroup, error) {
 	// Try finding the policy by indexed ID
 	if p := rs.GetPolicyGroupByID(ref.GetId()); p != nil {
-		return p, nil
+		return p, rs.verifyStored(ref, rs.ids[ref.GetId()])
 	}
 
 	if p := rs.GetPolicyGroupByURL(ref.GetSourceURL()); p != nil {
-		return p, nil
+		return p, rs.verifyStored(ref, rs.urls[ref.GetSourceURL()])
 	}
 
 	// Can't locate it through any other means
 	return nil, nil
+}
+
+// verifyStored checks the digests of a reference against the stored content
+// with the given hash.
+func (rs *refStore) verifyStored(ref api.RemoteReference, contentHash string) error {
+	stored, ok := rs.references[contentHash]
+	if !ok || stored.GetLocation() == nil {
+		return nil
+	}
+	return verifyReferenceDigests(ref, stored.GetLocation().GetContent(), contentHash)
 }
 
 // This error is thrown if a fetchedRef lists a policy ID not

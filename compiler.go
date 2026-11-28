@@ -47,10 +47,10 @@ type CompilerOptions struct {
 	MaxRemoteRecursion int
 
 	// RequirePinnedReferences refuses a remote reference that is not
-	// pinned (api.ValidateReference: a digest, or a commit in a VCS
-	// locator) at every level of the compile, so a compiled document is
-	// reproducible. Off by default: a reference by branch or by a bare
-	// URL compiles, as it always has.
+	// pinned (api.ValidateReference: a digest of its content in a SHA-2
+	// or SHA-3 algorithm, or a commit) at every level of the compile, so
+	// a compiled document is reproducible. Off by default: a reference
+	// by branch or by a bare URL compiles, as it always has.
 	RequirePinnedReferences bool
 
 	// MaxParallelFetches limits the number of concurrent remote fetches.

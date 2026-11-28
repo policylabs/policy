@@ -898,7 +898,7 @@ A document handed to the compiler as data has no location. Tell the compiler whe
 
 ### Integrity Verification
 
-Add a `digest` to verify the fetched content matches expected hashes:
+Add a `digest` to a reference to have the compiler check what it resolves to:
 
 ```json
 {
@@ -914,13 +914,35 @@ Add a `digest` to verify the fetched content matches expected hashes:
 }
 ```
 
-The compiler will:
-1. Fetch the content
-2. Compute its hash(es)
-3. Compare against provided digests
-4. Fail if hashes don't match
+Every digest of the reference is checked, and one that does not match fails the compile. That holds too when the content was already fetched for another reference: each reference is checked against it.
 
-Supported algorithms: `sha256`, `sha512`, and others from the [in-toto spec](https://github.com/in-toto/attestation/tree/main/spec/v1).
+What a digest is compared with depends on its algorithm:
+
+| Algorithm | Compared with |
+|-----------|---------------|
+| `sha256`, `sha512` and the rest of the SHA-2 and SHA-3 families, `sha1`, `md5` | The digest of the fetched content |
+| `gitBlob` | The name git gives to a blob with the content, what `git hash-object` prints. A value of 64 characters is taken as a blob of the sha256 object format |
+| `gitCommit` | The commit the reference is read at, see below |
+| `gitTree`, `gitTag`, `dirHash` | Nothing: they are not computed from the content of a file and are ignored |
+
+A `gitCommit` digest names the commit of a reference by VCS locator:
+
+- When the locator names a commit, it has to be the one of the digest.
+- When the locator names a branch, a tag or no revision, the reference is read at the commit of the digest and the locator at that commit is recorded as its `downloadLocation`. The compiler does not check that the branch or tag points to it.
+- On a reference by URL there is no commit to compare with and the digest is ignored.
+
+The compiler adds the `sha256` of the content to the references it resolves.
+
+#### Pinned References
+
+A reference is pinned when what it resolves to cannot change without the reference changing. A compiler can be told to refuse the references that are not, see `WithPinnedReferences`. A reference is pinned by any of:
+
+- A digest of its content in an algorithm of the SHA-2 or SHA-3 families, or a `gitBlob`.
+- A VCS locator that names a commit.
+- A `gitCommit` digest on a VCS locator.
+- Being a [self reference](#self-references).
+
+`md5` and `sha1` digests are checked but do not pin a reference, as content can be crafted to match them. Digests that are ignored do not pin it either.
 
 ### Referencing Different Elements
 
