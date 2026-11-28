@@ -71,6 +71,35 @@ func (ref *PolicyRef) Validate() error {
 	return ValidateReference(ref)
 }
 
+// contentDigestAlgorithms are the algorithms of the in-toto catalog whose
+// digests are computed from the content of a file, the ones the compiler
+// can check against what it fetched.
+var contentDigestAlgorithms = map[intoto.HashAlgorithm]struct{}{
+	intoto.AlgorithmMD5:        {},
+	intoto.AlgorithmSHA1:       {},
+	intoto.AlgorithmSHA224:     {},
+	intoto.AlgorithmSHA512_224: {},
+	intoto.AlgorithmSHA256:     {},
+	intoto.AlgorithmSHA512_256: {},
+	intoto.AlgorithmSHA384:     {},
+	intoto.AlgorithmSHA512:     {},
+	intoto.AlgorithmSHA3_224:   {},
+	intoto.AlgorithmSHA3_256:   {},
+	intoto.AlgorithmSHA3_384:   {},
+	intoto.AlgorithmSHA3_512:   {},
+	intoto.AlgorithmGitBlob:    {},
+}
+
+// IsContentDigestAlgorithm reports whether digests in an algorithm are
+// computed from the content of a file. Those are checked against the
+// content a reference resolves to. The rest of the in-toto catalog names
+// git objects or directories: gitCommit is checked against the commit the
+// reference is read at, the others cannot be checked.
+func IsContentDigestAlgorithm(algo string) bool {
+	_, ok := contentDigestAlgorithms[intoto.HashAlgorithm(algo)]
+	return ok
+}
+
 // ValidateReference returns an error when a remote reference is not pinned:
 // a reference by URL needs a digest in a known algorithm, a reference by VCS
 // locator a digest or a commit. A compiler asked to require pinned

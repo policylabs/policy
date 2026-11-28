@@ -150,6 +150,13 @@ func (dci *defaultCompilerImpl) groupRemoteRefs(refs []api.RemoteReference) ([]a
 			continue
 		}
 
+		// A gitCommit digest fixes the commit the reference is read at.
+		// Done before grouping, as it changes where the reference is
+		// fetched from.
+		if err := pinReferenceToCommitDigest(ref); err != nil {
+			return nil, err
+		}
+
 		// Check if the policy has a DownloadLocation
 		if ref.GetSourceURL() == "" {
 			continue
@@ -281,7 +288,7 @@ func (dci *defaultCompilerImpl) fetchRemoteResources(
 
 	// Store the retrieved data in the resource descriptor
 	for i, datum := range data {
-		// Here we shoud validate any hashes we have
+		// The digests of the reference are checked when storing it
 		newRefs[i].GetLocation().Content = datum
 
 		// Store the reference
