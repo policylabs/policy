@@ -4,8 +4,6 @@
 package predicate
 
 import (
-	"encoding/json"
-
 	"github.com/policylabs/attestation"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -94,6 +92,8 @@ func (set *PolicySet) MarshalJSON() ([]byte, error) {
 		return set.Data, nil
 	}
 
-	// Otherwise, marshal the value
-	return json.Marshal(set.Parsed) //nolint:musttag // This has a custom marshaller
+	// Otherwise marshal the value. It is a protobuf message, and only
+	// protojson writes its well-known types the way a parser reads them
+	// back: encoding/json would write a timestamp as an object.
+	return protojson.Marshal(set.Parsed)
 }
