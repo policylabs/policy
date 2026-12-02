@@ -50,7 +50,10 @@ type Result struct {
 	Chain []*ChainedSubject `protobuf:"bytes,8,rep,name=chain,proto3" json:"chain,omitempty"`
 	// original subject under scrutiny. This may not be the effective subject if
 	// the policy uses chained subjects.
-	Subject       *v1.ResourceDescriptor `protobuf:"bytes,9,opt,name=subject,proto3" json:"subject,omitempty"`
+	Subject *v1.ResourceDescriptor `protobuf:"bytes,9,opt,name=subject,proto3" json:"subject,omitempty"`
+	// compliance summarizes the framework controls the policy is bound to
+	// and the status each one ended in (see FrameworkSummary).
+	Compliance    []*FrameworkSummary `protobuf:"bytes,10,rep,name=compliance,proto3" json:"compliance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -144,6 +147,13 @@ func (x *Result) GetChain() []*ChainedSubject {
 func (x *Result) GetSubject() *v1.ResourceDescriptor {
 	if x != nil {
 		return x.Subject
+	}
+	return nil
+}
+
+func (x *Result) GetCompliance() []*FrameworkSummary {
+	if x != nil {
+		return x.Compliance
 	}
 	return nil
 }
@@ -474,7 +484,11 @@ type ResultSet struct {
 	Error *Error `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`
 	// The ResultSet common struct varies from its policySet siblingas here,
 	// the contextual information has the computed values, not the definitions.
-	Common        *ResultSetCommon `protobuf:"bytes,10,opt,name=common,proto3" json:"common,omitempty"`
+	Common *ResultSetCommon `protobuf:"bytes,10,opt,name=common,proto3" json:"common,omitempty"`
+	// compliance summarizes the framework controls exercised by the policies
+	// and groups of the set and the status each one ended in (see
+	// FrameworkSummary).
+	Compliance    []*FrameworkSummary `protobuf:"bytes,11,rep,name=compliance,proto3" json:"compliance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -579,6 +593,13 @@ func (x *ResultSet) GetCommon() *ResultSetCommon {
 	return nil
 }
 
+func (x *ResultSet) GetCompliance() []*FrameworkSummary {
+	if x != nil {
+		return x.Compliance
+	}
+	return nil
+}
+
 // ResultSetCommon
 type ResultSetCommon struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -652,7 +673,11 @@ type ResultGroup struct {
 	// the contextual information has the computed values, not the definitions.
 	Common *ResultSetCommon `protobuf:"bytes,10,opt,name=common,proto3" json:"common,omitempty"`
 	// Error contains the reason that caused the group evaluationto fail
-	Error         string `protobuf:"bytes,11,opt,name=Error,proto3" json:"Error,omitempty"`
+	Error string `protobuf:"bytes,11,opt,name=Error,proto3" json:"Error,omitempty"`
+	// compliance summarizes the framework controls exercised by the group,
+	// its blocks and their policies, and the status each one ended in (see
+	// FrameworkSummary).
+	Compliance    []*FrameworkSummary `protobuf:"bytes,12,rep,name=compliance,proto3" json:"compliance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -764,6 +789,13 @@ func (x *ResultGroup) GetError() string {
 	return ""
 }
 
+func (x *ResultGroup) GetCompliance() []*FrameworkSummary {
+	if x != nil {
+		return x.Compliance
+	}
+	return nil
+}
+
 // BlockEvalResult groups the evaluation results of a group
 type BlockEvalResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -844,11 +876,231 @@ func (x *BlockEvalResult) GetError() *Error {
 	return nil
 }
 
+// FrameworkSummary lists the controls of one framework that an evaluation
+// exercised, with the status each one ended in.
+//
+// Frameworks are told apart by their technical definition: references sharing
+// a definition URI are the same framework, whatever identifier each policy
+// author gave them. A reference without a definition joins the framework of a
+// reference with the same id that has one; failing that, frameworks are
+// grouped by id and, lacking an id, by name.
+//
+// The summary carries no status for the framework itself: an evaluation
+// usually covers a slice of a framework's controls.
+type FrameworkSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The framework. When the PolicySet declares it, this is the reference
+	// carrying the definition that identifies it. When no reference matches
+	// the framework named by a control it has only the id.
+	Framework *FrameworkRef `protobuf:"bytes,1,opt,name=framework,proto3" json:"framework,omitempty"`
+	// Controls of the framework bound by the evaluated policies.
+	Controls      []*ControlSummary `protobuf:"bytes,2,rep,name=controls,proto3" json:"controls,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FrameworkSummary) Reset() {
+	*x = FrameworkSummary{}
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FrameworkSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FrameworkSummary) ProtoMessage() {}
+
+func (x *FrameworkSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FrameworkSummary.ProtoReflect.Descriptor instead.
+func (*FrameworkSummary) Descriptor() ([]byte, []int) {
+	return file_carabiner_policy_v1_result_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *FrameworkSummary) GetFramework() *FrameworkRef {
+	if x != nil {
+		return x.Framework
+	}
+	return nil
+}
+
+func (x *FrameworkSummary) GetControls() []*ControlSummary {
+	if x != nil {
+		return x.Controls
+	}
+	return nil
+}
+
+// ControlSummary is the status of one framework control, computed from the
+// results of every policy, group and block bound to it.
+type ControlSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The control, as declared by the policies. The item is never set here:
+	// the items evaluated are broken down in `items`.
+	Control *Control `protobuf:"bytes,1,opt,name=control,proto3" json:"control,omitempty"`
+	// status of the control: FAIL when any result bound to the control or to
+	// one of its items failed, otherwise SOFTFAIL when any soft failed,
+	// otherwise PASS when any passed. SKIP when all of them were skipped.
+	Status string `protobuf:"bytes,2,opt,name=status,proto3" json:"status,omitempty"`
+	// Breakdown of the control's items that were evaluated.
+	Items []*ItemSummary `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	// IDs of the policies, groups and blocks bound to the control itself,
+	// not to one of its items.
+	Policies      []string `protobuf:"bytes,4,rep,name=policies,proto3" json:"policies,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ControlSummary) Reset() {
+	*x = ControlSummary{}
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ControlSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ControlSummary) ProtoMessage() {}
+
+func (x *ControlSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ControlSummary.ProtoReflect.Descriptor instead.
+func (*ControlSummary) Descriptor() ([]byte, []int) {
+	return file_carabiner_policy_v1_result_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ControlSummary) GetControl() *Control {
+	if x != nil {
+		return x.Control
+	}
+	return nil
+}
+
+func (x *ControlSummary) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ControlSummary) GetItems() []*ItemSummary {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ControlSummary) GetPolicies() []string {
+	if x != nil {
+		return x.Policies
+	}
+	return nil
+}
+
+// ItemSummary is the status of one item of a control, for example the 01
+// in OSPS-AC-03.01.
+type ItemSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Item identifier, as written in the control binding.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Title given to the item by the policies bound to it.
+	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	// status of the item, computed as that of a control from the results
+	// bound to the item.
+	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	// IDs of the policies, groups and blocks bound to the item.
+	Policies      []string `protobuf:"bytes,4,rep,name=policies,proto3" json:"policies,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ItemSummary) Reset() {
+	*x = ItemSummary{}
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ItemSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ItemSummary) ProtoMessage() {}
+
+func (x *ItemSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_carabiner_policy_v1_result_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ItemSummary.ProtoReflect.Descriptor instead.
+func (*ItemSummary) Descriptor() ([]byte, []int) {
+	return file_carabiner_policy_v1_result_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ItemSummary) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ItemSummary) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ItemSummary) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ItemSummary) GetPolicies() []string {
+	if x != nil {
+		return x.Policies
+	}
+	return nil
+}
+
 var File_carabiner_policy_v1_result_proto protoreflect.FileDescriptor
 
 const file_carabiner_policy_v1_result_proto_rawDesc = "" +
 	"\n" +
-	" carabiner/policy/v1/result.proto\x12\x13carabiner.policy.v1\x1a carabiner/policy/v1/policy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a0in_toto_attestation/v1/resource_descriptor.proto\x1a\"carabiner/signer/v1/identity.proto\"\xf1\x03\n" +
+	" carabiner/policy/v1/result.proto\x12\x13carabiner.policy.v1\x1a carabiner/policy/v1/policy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a0in_toto_attestation/v1/resource_descriptor.proto\x1a\"carabiner/signer/v1/identity.proto\"\xb8\x04\n" +
 	"\x06Result\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x129\n" +
 	"\n" +
@@ -859,7 +1111,11 @@ const file_carabiner_policy_v1_result_proto_rawDesc = "" +
 	"\x04meta\x18\x06 \x01(\v2\x19.carabiner.policy.v1.MetaR\x04meta\x121\n" +
 	"\acontext\x18\a \x01(\v2\x17.google.protobuf.StructR\acontext\x129\n" +
 	"\x05chain\x18\b \x03(\v2#.carabiner.policy.v1.ChainedSubjectR\x05chain\x12D\n" +
-	"\asubject\x18\t \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\asubject\"\xdf\x01\n" +
+	"\asubject\x18\t \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\asubject\x12E\n" +
+	"\n" +
+	"compliance\x18\n" +
+	" \x03(\v2%.carabiner.policy.v1.FrameworkSummaryR\n" +
+	"compliance\"\xdf\x01\n" +
 	"\x0eChainedSubject\x12B\n" +
 	"\x06source\x18\x01 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\x06source\x12L\n" +
 	"\vdestination\x18\x02 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\vdestination\x12;\n" +
@@ -888,7 +1144,7 @@ const file_carabiner_policy_v1_result_proto_rawDesc = "" +
 	"\vattestation\x18\x02 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\vattestation\x12=\n" +
 	"\n" +
 	"identities\x18\x03 \x03(\v2\x1d.carabiner.signer.v1.IdentityR\n" +
-	"identities\"\xb3\x04\n" +
+	"identities\"\xfa\x04\n" +
 	"\tResultSet\x12=\n" +
 	"\n" +
 	"policy_set\x18\x01 \x01(\v2\x1e.carabiner.policy.v1.PolicyRefR\tpolicySet\x126\n" +
@@ -902,9 +1158,12 @@ const file_carabiner_policy_v1_result_proto_rawDesc = "" +
 	"\x06groups\x18\b \x03(\v2 .carabiner.policy.v1.ResultGroupR\x06groups\x120\n" +
 	"\x05error\x18\t \x01(\v2\x1a.carabiner.policy.v1.ErrorR\x05error\x12<\n" +
 	"\x06common\x18\n" +
-	" \x01(\v2$.carabiner.policy.v1.ResultSetCommonR\x06common\"D\n" +
+	" \x01(\v2$.carabiner.policy.v1.ResultSetCommonR\x06common\x12E\n" +
+	"\n" +
+	"compliance\x18\v \x03(\v2%.carabiner.policy.v1.FrameworkSummaryR\n" +
+	"compliance\"D\n" +
 	"\x0fResultSetCommon\x121\n" +
-	"\acontext\x18\t \x01(\v2\x17.google.protobuf.StructR\acontext\"\xdd\x04\n" +
+	"\acontext\x18\t \x01(\v2\x17.google.protobuf.StructR\acontext\"\xa4\x05\n" +
 	"\vResultGroup\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x129\n" +
 	"\n" +
@@ -918,13 +1177,29 @@ const file_carabiner_policy_v1_result_proto_rawDesc = "" +
 	"\asubject\x18\t \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\asubject\x12<\n" +
 	"\x06common\x18\n" +
 	" \x01(\v2$.carabiner.policy.v1.ResultSetCommonR\x06common\x12\x14\n" +
-	"\x05Error\x18\v \x01(\tR\x05Error\"\xdc\x01\n" +
+	"\x05Error\x18\v \x01(\tR\x05Error\x12E\n" +
+	"\n" +
+	"compliance\x18\f \x03(\v2%.carabiner.policy.v1.FrameworkSummaryR\n" +
+	"compliance\"\xdc\x01\n" +
 	"\x0fBlockEvalResult\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x128\n" +
 	"\x04meta\x18\x03 \x01(\v2$.carabiner.policy.v1.PolicyBlockMetaR\x04meta\x125\n" +
 	"\aresults\x18\x04 \x03(\v2\x1b.carabiner.policy.v1.ResultR\aresults\x120\n" +
-	"\x05error\x18\x05 \x01(\v2\x1a.carabiner.policy.v1.ErrorR\x05errorB\xb9\x01\n" +
+	"\x05error\x18\x05 \x01(\v2\x1a.carabiner.policy.v1.ErrorR\x05error\"\x94\x01\n" +
+	"\x10FrameworkSummary\x12?\n" +
+	"\tframework\x18\x01 \x01(\v2!.carabiner.policy.v1.FrameworkRefR\tframework\x12?\n" +
+	"\bcontrols\x18\x02 \x03(\v2#.carabiner.policy.v1.ControlSummaryR\bcontrols\"\xb4\x01\n" +
+	"\x0eControlSummary\x126\n" +
+	"\acontrol\x18\x01 \x01(\v2\x1c.carabiner.policy.v1.ControlR\acontrol\x12\x16\n" +
+	"\x06status\x18\x02 \x01(\tR\x06status\x126\n" +
+	"\x05items\x18\x03 \x03(\v2 .carabiner.policy.v1.ItemSummaryR\x05items\x12\x1a\n" +
+	"\bpolicies\x18\x04 \x03(\tR\bpolicies\"g\n" +
+	"\vItemSummary\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x1a\n" +
+	"\bpolicies\x18\x04 \x03(\tR\bpoliciesB\xb9\x01\n" +
 	"\x17com.carabiner.policy.v1B\vResultProtoP\x01Z#github.com/policylabs/policy/api/v1\xa2\x02\x03CPX\xaa\x02\x13Carabiner.Policy.V1\xca\x02\x13Carabiner\\Policy\\V1\xe2\x02\x1fCarabiner\\Policy\\V1\\GPBMetadata\xea\x02\x15Carabiner::Policy::V1b\x06proto3"
 
 var (
@@ -939,7 +1214,7 @@ func file_carabiner_policy_v1_result_proto_rawDescGZIP() []byte {
 	return file_carabiner_policy_v1_result_proto_rawDescData
 }
 
-var file_carabiner_policy_v1_result_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_carabiner_policy_v1_result_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_carabiner_policy_v1_result_proto_goTypes = []any{
 	(*Result)(nil),                // 0: carabiner.policy.v1.Result
 	(*ChainedSubject)(nil),        // 1: carabiner.policy.v1.ChainedSubject
@@ -950,67 +1225,79 @@ var file_carabiner_policy_v1_result_proto_goTypes = []any{
 	(*ResultSetCommon)(nil),       // 6: carabiner.policy.v1.ResultSetCommon
 	(*ResultGroup)(nil),           // 7: carabiner.policy.v1.ResultGroup
 	(*BlockEvalResult)(nil),       // 8: carabiner.policy.v1.BlockEvalResult
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(*PolicyRef)(nil),             // 10: carabiner.policy.v1.PolicyRef
-	(*Meta)(nil),                  // 11: carabiner.policy.v1.Meta
-	(*structpb.Struct)(nil),       // 12: google.protobuf.Struct
-	(*v1.ResourceDescriptor)(nil), // 13: in_toto_attestation.v1.ResourceDescriptor
-	(*v11.Identity)(nil),          // 14: carabiner.signer.v1.Identity
-	(*Error)(nil),                 // 15: carabiner.policy.v1.Error
-	(*Assessment)(nil),            // 16: carabiner.policy.v1.Assessment
-	(*PolicySetMeta)(nil),         // 17: carabiner.policy.v1.PolicySetMeta
-	(*PolicyGroupRef)(nil),        // 18: carabiner.policy.v1.PolicyGroupRef
-	(*PolicyGroupMeta)(nil),       // 19: carabiner.policy.v1.PolicyGroupMeta
-	(*PolicyBlockMeta)(nil),       // 20: carabiner.policy.v1.PolicyBlockMeta
+	(*FrameworkSummary)(nil),      // 9: carabiner.policy.v1.FrameworkSummary
+	(*ControlSummary)(nil),        // 10: carabiner.policy.v1.ControlSummary
+	(*ItemSummary)(nil),           // 11: carabiner.policy.v1.ItemSummary
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*PolicyRef)(nil),             // 13: carabiner.policy.v1.PolicyRef
+	(*Meta)(nil),                  // 14: carabiner.policy.v1.Meta
+	(*structpb.Struct)(nil),       // 15: google.protobuf.Struct
+	(*v1.ResourceDescriptor)(nil), // 16: in_toto_attestation.v1.ResourceDescriptor
+	(*v11.Identity)(nil),          // 17: carabiner.signer.v1.Identity
+	(*Error)(nil),                 // 18: carabiner.policy.v1.Error
+	(*Assessment)(nil),            // 19: carabiner.policy.v1.Assessment
+	(*PolicySetMeta)(nil),         // 20: carabiner.policy.v1.PolicySetMeta
+	(*PolicyGroupRef)(nil),        // 21: carabiner.policy.v1.PolicyGroupRef
+	(*PolicyGroupMeta)(nil),       // 22: carabiner.policy.v1.PolicyGroupMeta
+	(*PolicyBlockMeta)(nil),       // 23: carabiner.policy.v1.PolicyBlockMeta
+	(*FrameworkRef)(nil),          // 24: carabiner.policy.v1.FrameworkRef
+	(*Control)(nil),               // 25: carabiner.policy.v1.Control
 }
 var file_carabiner_policy_v1_result_proto_depIdxs = []int32{
-	9,  // 0: carabiner.policy.v1.Result.date_start:type_name -> google.protobuf.Timestamp
-	9,  // 1: carabiner.policy.v1.Result.date_end:type_name -> google.protobuf.Timestamp
-	10, // 2: carabiner.policy.v1.Result.policy:type_name -> carabiner.policy.v1.PolicyRef
+	12, // 0: carabiner.policy.v1.Result.date_start:type_name -> google.protobuf.Timestamp
+	12, // 1: carabiner.policy.v1.Result.date_end:type_name -> google.protobuf.Timestamp
+	13, // 2: carabiner.policy.v1.Result.policy:type_name -> carabiner.policy.v1.PolicyRef
 	3,  // 3: carabiner.policy.v1.Result.eval_results:type_name -> carabiner.policy.v1.EvalResult
-	11, // 4: carabiner.policy.v1.Result.meta:type_name -> carabiner.policy.v1.Meta
-	12, // 5: carabiner.policy.v1.Result.context:type_name -> google.protobuf.Struct
+	14, // 4: carabiner.policy.v1.Result.meta:type_name -> carabiner.policy.v1.Meta
+	15, // 5: carabiner.policy.v1.Result.context:type_name -> google.protobuf.Struct
 	1,  // 6: carabiner.policy.v1.Result.chain:type_name -> carabiner.policy.v1.ChainedSubject
-	13, // 7: carabiner.policy.v1.Result.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	13, // 8: carabiner.policy.v1.ChainedSubject.source:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	13, // 9: carabiner.policy.v1.ChainedSubject.destination:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	2,  // 10: carabiner.policy.v1.ChainedSubject.link:type_name -> carabiner.policy.v1.ChainedSubjectLink
-	13, // 11: carabiner.policy.v1.ChainedSubjectLink.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	14, // 12: carabiner.policy.v1.ChainedSubjectLink.identities:type_name -> carabiner.signer.v1.Identity
-	9,  // 13: carabiner.policy.v1.EvalResult.date:type_name -> google.protobuf.Timestamp
-	12, // 14: carabiner.policy.v1.EvalResult.output:type_name -> google.protobuf.Struct
-	4,  // 15: carabiner.policy.v1.EvalResult.statements:type_name -> carabiner.policy.v1.StatementRef
-	15, // 16: carabiner.policy.v1.EvalResult.error:type_name -> carabiner.policy.v1.Error
-	16, // 17: carabiner.policy.v1.EvalResult.assessment:type_name -> carabiner.policy.v1.Assessment
-	13, // 18: carabiner.policy.v1.StatementRef.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	14, // 19: carabiner.policy.v1.StatementRef.identities:type_name -> carabiner.signer.v1.Identity
-	10, // 20: carabiner.policy.v1.ResultSet.policy_set:type_name -> carabiner.policy.v1.PolicyRef
-	17, // 21: carabiner.policy.v1.ResultSet.meta:type_name -> carabiner.policy.v1.PolicySetMeta
-	9,  // 22: carabiner.policy.v1.ResultSet.date_start:type_name -> google.protobuf.Timestamp
-	9,  // 23: carabiner.policy.v1.ResultSet.date_end:type_name -> google.protobuf.Timestamp
-	13, // 24: carabiner.policy.v1.ResultSet.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	0,  // 25: carabiner.policy.v1.ResultSet.results:type_name -> carabiner.policy.v1.Result
-	7,  // 26: carabiner.policy.v1.ResultSet.groups:type_name -> carabiner.policy.v1.ResultGroup
-	15, // 27: carabiner.policy.v1.ResultSet.error:type_name -> carabiner.policy.v1.Error
-	6,  // 28: carabiner.policy.v1.ResultSet.common:type_name -> carabiner.policy.v1.ResultSetCommon
-	12, // 29: carabiner.policy.v1.ResultSetCommon.context:type_name -> google.protobuf.Struct
-	9,  // 30: carabiner.policy.v1.ResultGroup.date_start:type_name -> google.protobuf.Timestamp
-	9,  // 31: carabiner.policy.v1.ResultGroup.date_end:type_name -> google.protobuf.Timestamp
-	18, // 32: carabiner.policy.v1.ResultGroup.group:type_name -> carabiner.policy.v1.PolicyGroupRef
-	8,  // 33: carabiner.policy.v1.ResultGroup.eval_results:type_name -> carabiner.policy.v1.BlockEvalResult
-	19, // 34: carabiner.policy.v1.ResultGroup.meta:type_name -> carabiner.policy.v1.PolicyGroupMeta
-	12, // 35: carabiner.policy.v1.ResultGroup.context:type_name -> google.protobuf.Struct
-	1,  // 36: carabiner.policy.v1.ResultGroup.chain:type_name -> carabiner.policy.v1.ChainedSubject
-	13, // 37: carabiner.policy.v1.ResultGroup.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	6,  // 38: carabiner.policy.v1.ResultGroup.common:type_name -> carabiner.policy.v1.ResultSetCommon
-	20, // 39: carabiner.policy.v1.BlockEvalResult.meta:type_name -> carabiner.policy.v1.PolicyBlockMeta
-	0,  // 40: carabiner.policy.v1.BlockEvalResult.results:type_name -> carabiner.policy.v1.Result
-	15, // 41: carabiner.policy.v1.BlockEvalResult.error:type_name -> carabiner.policy.v1.Error
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	16, // 7: carabiner.policy.v1.Result.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	9,  // 8: carabiner.policy.v1.Result.compliance:type_name -> carabiner.policy.v1.FrameworkSummary
+	16, // 9: carabiner.policy.v1.ChainedSubject.source:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	16, // 10: carabiner.policy.v1.ChainedSubject.destination:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	2,  // 11: carabiner.policy.v1.ChainedSubject.link:type_name -> carabiner.policy.v1.ChainedSubjectLink
+	16, // 12: carabiner.policy.v1.ChainedSubjectLink.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	17, // 13: carabiner.policy.v1.ChainedSubjectLink.identities:type_name -> carabiner.signer.v1.Identity
+	12, // 14: carabiner.policy.v1.EvalResult.date:type_name -> google.protobuf.Timestamp
+	15, // 15: carabiner.policy.v1.EvalResult.output:type_name -> google.protobuf.Struct
+	4,  // 16: carabiner.policy.v1.EvalResult.statements:type_name -> carabiner.policy.v1.StatementRef
+	18, // 17: carabiner.policy.v1.EvalResult.error:type_name -> carabiner.policy.v1.Error
+	19, // 18: carabiner.policy.v1.EvalResult.assessment:type_name -> carabiner.policy.v1.Assessment
+	16, // 19: carabiner.policy.v1.StatementRef.attestation:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	17, // 20: carabiner.policy.v1.StatementRef.identities:type_name -> carabiner.signer.v1.Identity
+	13, // 21: carabiner.policy.v1.ResultSet.policy_set:type_name -> carabiner.policy.v1.PolicyRef
+	20, // 22: carabiner.policy.v1.ResultSet.meta:type_name -> carabiner.policy.v1.PolicySetMeta
+	12, // 23: carabiner.policy.v1.ResultSet.date_start:type_name -> google.protobuf.Timestamp
+	12, // 24: carabiner.policy.v1.ResultSet.date_end:type_name -> google.protobuf.Timestamp
+	16, // 25: carabiner.policy.v1.ResultSet.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	0,  // 26: carabiner.policy.v1.ResultSet.results:type_name -> carabiner.policy.v1.Result
+	7,  // 27: carabiner.policy.v1.ResultSet.groups:type_name -> carabiner.policy.v1.ResultGroup
+	18, // 28: carabiner.policy.v1.ResultSet.error:type_name -> carabiner.policy.v1.Error
+	6,  // 29: carabiner.policy.v1.ResultSet.common:type_name -> carabiner.policy.v1.ResultSetCommon
+	9,  // 30: carabiner.policy.v1.ResultSet.compliance:type_name -> carabiner.policy.v1.FrameworkSummary
+	15, // 31: carabiner.policy.v1.ResultSetCommon.context:type_name -> google.protobuf.Struct
+	12, // 32: carabiner.policy.v1.ResultGroup.date_start:type_name -> google.protobuf.Timestamp
+	12, // 33: carabiner.policy.v1.ResultGroup.date_end:type_name -> google.protobuf.Timestamp
+	21, // 34: carabiner.policy.v1.ResultGroup.group:type_name -> carabiner.policy.v1.PolicyGroupRef
+	8,  // 35: carabiner.policy.v1.ResultGroup.eval_results:type_name -> carabiner.policy.v1.BlockEvalResult
+	22, // 36: carabiner.policy.v1.ResultGroup.meta:type_name -> carabiner.policy.v1.PolicyGroupMeta
+	15, // 37: carabiner.policy.v1.ResultGroup.context:type_name -> google.protobuf.Struct
+	1,  // 38: carabiner.policy.v1.ResultGroup.chain:type_name -> carabiner.policy.v1.ChainedSubject
+	16, // 39: carabiner.policy.v1.ResultGroup.subject:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	6,  // 40: carabiner.policy.v1.ResultGroup.common:type_name -> carabiner.policy.v1.ResultSetCommon
+	9,  // 41: carabiner.policy.v1.ResultGroup.compliance:type_name -> carabiner.policy.v1.FrameworkSummary
+	23, // 42: carabiner.policy.v1.BlockEvalResult.meta:type_name -> carabiner.policy.v1.PolicyBlockMeta
+	0,  // 43: carabiner.policy.v1.BlockEvalResult.results:type_name -> carabiner.policy.v1.Result
+	18, // 44: carabiner.policy.v1.BlockEvalResult.error:type_name -> carabiner.policy.v1.Error
+	24, // 45: carabiner.policy.v1.FrameworkSummary.framework:type_name -> carabiner.policy.v1.FrameworkRef
+	10, // 46: carabiner.policy.v1.FrameworkSummary.controls:type_name -> carabiner.policy.v1.ControlSummary
+	25, // 47: carabiner.policy.v1.ControlSummary.control:type_name -> carabiner.policy.v1.Control
+	11, // 48: carabiner.policy.v1.ControlSummary.items:type_name -> carabiner.policy.v1.ItemSummary
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_carabiner_policy_v1_result_proto_init() }
@@ -1025,7 +1312,7 @@ func file_carabiner_policy_v1_result_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_carabiner_policy_v1_result_proto_rawDesc), len(file_carabiner_policy_v1_result_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
