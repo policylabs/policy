@@ -35,6 +35,10 @@ message Result {
     // original subject under scrutiny. This may not be the effective subject if
     // the policy uses chained subjects.
     in_toto_attestation.v1.ResourceDescriptor subject = 9;
+
+    // compliance summarizes the framework controls the policy is bound to
+    // and the status each one ended in (see FrameworkSummary).
+    repeated FrameworkSummary compliance = 10;
 }
 
 // ChainedSubject is a resource descitor synthesized by analyzing the source
@@ -128,6 +132,11 @@ message ResultSet {
     // The ResultSet common struct varies from its policySet siblingas here,
     // the contextual information has the computed values, not the definitions.
     ResultSetCommon common = 10;
+
+    // compliance summarizes the framework controls exercised by the policies
+    // and groups of the set and the status each one ended in (see
+    // FrameworkSummary).
+    repeated FrameworkSummary compliance = 11;
 }
 
 // ResultSetCommon
@@ -173,6 +182,11 @@ message ResultGroup {
 
     // Error contains the reason that caused the group evaluationto fail
     string Error = 11;
+
+    // compliance summarizes the framework controls exercised by the group,
+    // its blocks and their policies, and the status each one ended in (see
+    // FrameworkSummary).
+    repeated FrameworkSummary compliance = 12;
 }
 
 // BlockEvalResult groups the evaluation results of a group
@@ -189,4 +203,62 @@ message BlockEvalResult {
 
     // error captures an error that failed the evaluation at the PolicySet level
     Error error = 5;
+}
+
+// FrameworkSummary lists the controls of one framework that an evaluation
+// exercised, with the status each one ended in.
+//
+// Frameworks are told apart by their technical definition: references sharing
+// a definition URI are the same framework, whatever identifier each policy
+// author gave them. A reference without a definition joins the framework of a
+// reference with the same id that has one; failing that, frameworks are
+// grouped by id and, lacking an id, by name.
+//
+// The summary carries no status for the framework itself: an evaluation
+// usually covers a slice of a framework's controls.
+message FrameworkSummary {
+    // The framework. When the PolicySet declares it, this is the reference
+    // carrying the definition that identifies it. When no reference matches
+    // the framework named by a control it has only the id.
+    FrameworkRef framework = 1;
+
+    // Controls of the framework bound by the evaluated policies.
+    repeated ControlSummary controls = 2;
+}
+
+// ControlSummary is the status of one framework control, computed from the
+// results of every policy, group and block bound to it.
+message ControlSummary {
+    // The control, as declared by the policies. The item is never set here:
+    // the items evaluated are broken down in `items`.
+    Control control = 1;
+
+    // status of the control: FAIL when any result bound to the control or to
+    // one of its items failed, otherwise SOFTFAIL when any soft failed,
+    // otherwise PASS when any passed. SKIP when all of them were skipped.
+    string status = 2;
+
+    // Breakdown of the control's items that were evaluated.
+    repeated ItemSummary items = 3;
+
+    // IDs of the policies, groups and blocks bound to the control itself,
+    // not to one of its items.
+    repeated string policies = 4;
+}
+
+// ItemSummary is the status of one item of a control, for example the 01
+// in OSPS-AC-03.01.
+message ItemSummary {
+    // Item identifier, as written in the control binding.
+    string id = 1;
+
+    // Title given to the item by the policies bound to it.
+    string title = 2;
+
+    // status of the item, computed as that of a control from the results
+    // bound to the item.
+    string status = 3;
+
+    // IDs of the policies, groups and blocks bound to the item.
+    repeated string policies = 4;
 }
