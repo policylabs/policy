@@ -199,6 +199,28 @@ opts = options.WithIdentityStrings([]string{
 policySet, verification, err := parser.ParseVerifyPolicySet(data, opts)
 ```
 
+#### Policies Signed with an Organization's PKI
+
+Policy material signed with a key and a certificate of an organization's own
+PKI verifies only with a verifier that trusts the certificates of the PKI. Build
+one with the signer and give it to the parser or the compiler:
+
+```go
+verifier := signer.NewVerifier(func(o *soptions.Verifier) {
+  o.TrustedCertificatesPath = "org-root.pem"
+})
+
+policySet, verification, err := parser.ParseVerifyPolicySet(
+  data,
+  options.WithSignatureVerifier(verifier),
+  options.WithIdentityString("x509::sha256:69c4…39b9::email:policies@example.com"),
+)
+```
+
+The signer is reported as an X.509 identity, to pin as any other. Without the
+option, or when the PKI is not trusted, the material still parses and the
+verification says the signature did not verify: check `GetVerified()`.
+
 ### Parse Options
 
 Parse options control parser behavior:
