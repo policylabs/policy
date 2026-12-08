@@ -152,7 +152,34 @@ For attestations signed with traditional public keys:
 }
 ```
 
-**3. Identity Reference**
+**3. X.509 Identity**
+
+For attestations signed with a key and a certificate that an organization's own
+PKI issued:
+
+```json
+{
+  "id": "release-signer",
+  "x509": {
+    "root": "sha256:69c4ec86cc6a54289d04837d1e78426d129a30999c95b0a9ccc02e9ea6a939b9",
+    "name": "email:release@example.com"
+  }
+}
+```
+
+Fields:
+- `root`: Fingerprint of the public key of the certificate the verifier trusts
+  and the signer's chain leads to (a root, or an intermediate trusted as it is):
+  `sha256:` and the SHA-256 of the key's SubjectPublicKeyInfo. The first 32
+  characters of the hash are accepted too.
+- `name`: A name from the signer's certificate, as `<kind>:<value>`. The kind is
+  `email`, `dns`, `uri`, `ip` or `cn`.
+
+Both are matched exactly. The identity carries no key: the verifier has to be
+told which certificates to trust (`--pki-trusted-certs` in AMPEL), and the
+`root` pins which of them the signer has to be under.
+
+**4. Identity Reference**
 
 Reference an identity defined elsewhere (typically in `PolicySet.common.identities`):
 

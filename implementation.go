@@ -406,7 +406,11 @@ func parseEnvelope(opts *options.ParseOptions, bundleData []byte) ([]byte, attes
 	}
 
 	// Verify the signatures
-	if err := envelopes[0].Verify(opts.PublicKeys); err != nil {
+	verifyArgs := []any{opts.PublicKeys}
+	if opts.SignatureVerifier != nil {
+		verifyArgs = append(verifyArgs, opts.SignatureVerifier)
+	}
+	if err := envelopes[0].Verify(verifyArgs...); err != nil {
 		return nil, nil, fmt.Errorf("verifying policy envelope: %w", err)
 	}
 
