@@ -11,8 +11,8 @@ require (
 	github.com/hjson/hjson-go/v4 v4.7.1
 	github.com/in-toto/attestation v1.2.0
 	github.com/nozzle/throttler v0.0.0-20180817012639-2ea982251481
-	github.com/policylabs/collector v0.4.4-0.20261208054525-c135f5d10823
-	github.com/policylabs/signer v0.7.1-0.20261208052434-7a1b65fcb1b9
+	github.com/policylabs/collector v0.5.0
+	github.com/policylabs/signer v0.8.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
