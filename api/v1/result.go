@@ -18,6 +18,24 @@ const (
 	StatusSKIP = "SKIP"
 )
 
+// MessageMissingAttestations is the message of the error of a tenet that
+// was not evaluated because none of the attestations it reads were found
+// for the subject. It is how a result tells a tenet that failed from one
+// that could not be checked: verifiers write it and readers match it, see
+// EvalResult.MissingAttestations.
+const MessageMissingAttestations = "required attestations missing to verify subject"
+
+// MissingAttestations returns true when the tenet did not hold because the
+// attestations it reads were missing, not because of what they say.
+func (er *EvalResult) MissingAttestations() bool {
+	switch er.GetStatus() {
+	case StatusFAIL, StatusSOFTFAIL:
+		return er.GetError().GetMessage() == MessageMissingAttestations
+	default:
+		return false
+	}
+}
+
 type Results interface {
 	GetStatus() string
 }

@@ -110,3 +110,27 @@ func TestResultSetAssertSkip(t *testing.T) {
 		})
 	}
 }
+
+// A tenet with no attestations to read is told apart from one that failed.
+func TestEvalResultMissingAttestations(t *testing.T) {
+	t.Parallel()
+	missing := &Error{Message: MessageMissingAttestations}
+	for _, tc := range []struct {
+		name   string
+		result *EvalResult
+		expect bool
+	}{
+		{"missing", &EvalResult{Status: StatusFAIL, Error: missing}, true},
+		{"missing-unenforced", &EvalResult{Status: StatusSOFTFAIL, Error: missing}, true},
+		{"failed", &EvalResult{Status: StatusFAIL, Error: &Error{Message: "wrong builder"}}, false},
+		{"failed-with-no-error", &EvalResult{Status: StatusFAIL}, false},
+		{"passed", &EvalResult{Status: StatusPASS, Error: missing}, false},
+		{"skipped", &EvalResult{Status: StatusSKIP, Error: missing}, false},
+		{"nil", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.expect, tc.result.MissingAttestations())
+		})
+	}
+}
