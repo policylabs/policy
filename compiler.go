@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	intoto "github.com/in-toto/attestation/go/v1"
 	"github.com/policylabs/attestation"
 
 	api "github.com/policylabs/policy/api/v1"
@@ -168,7 +169,38 @@ func (compiler *Compiler) CompileVerifyRemote(uri string, funcs ...options.OptFn
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("reading policy from remote location: %w", err)
 	}
-	return compiler.CompileVerify(data, append(slices.Clone(funcs), options.WithLocation(uri))...)
+	set, pcy, grp, ver, err = compiler.CompileVerify(data, append(slices.Clone(funcs), options.WithLocation(uri))...)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	recordOriginLocation(uri, set, pcy, grp)
+	return set, pcy, grp, ver, nil
+}
+
+// recordOriginLocation records in the origin of a compiled document, the one
+// that is not nil, the location it was read from, at the revision it was
+// pinned to. Results carry the origin, so they can tell where the policy
+// they applied is. An origin that already says where its content was read
+// from, as that of a document whose source is a reference, is left as is.
+func recordOriginLocation(uri string, set *api.PolicySet, pcy *api.Policy, grp *api.PolicyGroup) {
+	var origin *intoto.ResourceDescriptor
+	switch {
+	case set != nil:
+		origin = set.GetMeta().GetOrigin()
+	case pcy != nil:
+		origin = pcy.GetMeta().GetOrigin()
+	case grp != nil:
+		origin = grp.GetMeta().GetOrigin()
+	}
+	if origin == nil {
+		return
+	}
+	if origin.GetDownloadLocation() == "" {
+		origin.DownloadLocation = uri
+	}
+	if origin.GetUri() == "" {
+		origin.Uri = uri
+	}
 }
 
 // resolveSelfReferences resolves the self references of a document about to
