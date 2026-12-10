@@ -74,14 +74,20 @@ func TestCompileSelfReferenceSameRevision(t *testing.T) {
 			require.Equal(t, tc.marker, p.GetTenets()[0].GetTitle())
 			// The inlined policy records the full location it was read from
 			require.Equal(t, tr.locator(tc.commit, "policies/leaf.json"), p.GetMeta().GetOrigin().GetDownloadLocation())
+			// And the set, the one it was read from itself
+			require.Equal(t, tr.locator(tc.commit, "sets/set.json"), set.GetMeta().GetOrigin().GetUri())
+			require.Equal(t, tr.locator(tc.commit, "sets/set.json"), set.GetMeta().GetOrigin().GetDownloadLocation())
 
 			_, pcy, _, err := NewCompiler().CompileLocation(tr.locator(tc.revision, "policies/policy.json"), noVerify)
 			require.NoError(t, err)
 			require.Equal(t, tc.marker, pcy.GetTenets()[0].GetTitle())
+			// A policy that is a reference is from where the reference is
+			require.Equal(t, tr.locator(tc.commit, "policies/leaf.json"), pcy.GetMeta().GetOrigin().GetUri())
 
 			_, _, grp, err := NewCompiler().CompileLocation(tr.locator(tc.revision, "groups/group.json"), noVerify)
 			require.NoError(t, err)
 			require.Equal(t, tc.marker, grp.GetBlocks()[0].GetPolicies()[0].GetTenets()[0].GetTitle())
+			require.Equal(t, tr.locator(tc.commit, "groups/group.json"), grp.GetMeta().GetOrigin().GetUri())
 		})
 	}
 
