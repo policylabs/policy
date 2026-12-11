@@ -343,8 +343,8 @@ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINE
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 h1:Jamvg5psRIccs7FGNTlIRMkT8wgtp5eCXdBlqhYGL6U=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/policylabs/attestation v0.3.1 h1:dxHWrTpRNGIWeH3zTeDlAAHJet82U6AwBw2ZHlBU498=
-github.com/policylabs/attestation v0.3.1/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
+github.com/policylabs/attestation v0.3.2-0.20261211003600-09477f96d2af h1:tgr2XQF7PZo/mPsQVQ2M/SKEb2zCh5B+OZmOtLh4YVI=
+github.com/policylabs/attestation v0.3.2-0.20261211003600-09477f96d2af/go.mod h1:z5gJ2M2aAkByYxMLqoOIY31KvAOIX+Ys4ZW2HavM3/o=
 github.com/policylabs/collector v0.5.0 h1:cYejhfroFK6Qi4n0z9g2Muk87va1pdqhDbxiAKgd57Y=
 github.com/policylabs/collector v0.5.0/go.mod h1:APMKctXVx82E/tJo8UReNiH4gGc9m8hZyFxyDUy33O4=
 github.com/policylabs/predicates v0.6.2 h1:UVBszg3Be/ogkgkGGHCTigng18sgUSZvixKtyVuQUtM=
