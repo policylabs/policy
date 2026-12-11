@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package carabiner.policy.v1;
+
+import "carabiner/policy/v1/policy.proto";
+import "carabiner/signer/v1/identity.proto";
+import "google/protobuf/timestamp.proto";
+import "in_toto_attestation/v1/resource_descriptor.proto";
+
+option go_package = "github.com/policylabs/policy/api/v1";
+
+// Index catalogs the policy materials of a collection (policies, policy sets
+// and policy groups kept together, usually in a git repository) so that an
+// application can find them without fetching and parsing each one: by the
+// predicate types they consume, the framework controls they check or the
+// words in their names and descriptions.
+//
+// An index describes one revision of its collection. It is built from the
+// compiled materials, so what an entry reports about a set or a group covers
+// everything it pulls in by reference.
+message Index {
+    // Source is the collection at the indexed revision: its locator as the
+    // uri (git+https://github.com/org/repo) and the commit as the digest.
+    in_toto_attestation.v1.ResourceDescriptor source = 1;
+
+    // Date of the indexed revision (the commit date when the source is a
+    // git repository). It is not the time the index was built, so that
+    // indexing a revision again yields the same document.
+    google.protobuf.Timestamp date = 2;
+
+    // Entries lists the indexed materials, one per file, ordered by path.
+    repeated IndexEntry entries = 3;
+}
+
+// MaterialKind tells the kinds of policy material apart.
+enum MaterialKind {
+    // The kind is not known.
+    MATERIAL_KIND_UNSPECIFIED = 0;
+    // A Policy.
+    MATERIAL_KIND_POLICY = 1;
+    // A PolicySet.
+    MATERIAL_KIND_POLICY_SET = 2;
+    // A PolicyGroup.
+    MATERIAL_KIND_POLICY_GROUP = 3;
+}
+
+// IndexEntry describes one policy material of the collection.
+message IndexEntry {
+    // Path of the material's file, relative to the root of the collection.
+    // It identifies the entry in the index: IDs are not required to be
+    // unique in a collection.
+    string path = 1;
+
+    // Kind of the material.
+    MaterialKind kind = 2;
+
+    // ID of the material, as declared in it.
+    string id = 3;
+
+    // Name of the material, from its metadata.
+    string name = 4;
+
+    // Description of the material, from its metadata.
+    string description = 5;
+
+    // Version of the material, from its metadata.
+    int64 version = 6;
+
+    // Location to fetch the material from at the indexed revision: the uri
+    // is a locator pinned to it (git+https://host/org/repo@commit#path) and
+    // the digest hashes the file, to check what was fetched.
+    in_toto_attestation.v1.ResourceDescriptor location = 7;
+
+    // Documentation is the path of the document describing the material,
+    // relative to the root of the collection. Empty when it has none.
+    string documentation = 8;
+
+    // Predicate types lists the types of the predicates the material
+    // evaluates: those of a policy and of its tenets or, in a set or a
+    // group, of every policy inside. Sorted, without duplicates.
+    repeated string predicate_types = 9;
+
+    // Chain types lists the types of the predicates the material reads to
+    // walk its evidence chains from the subject under evaluation to the one
+    // its policies apply to. They are needed to evaluate the material but
+    // are not what it evaluates. Sorted, without duplicates.
+    repeated string chain_types = 10;
+
+    // Controls lists the framework controls the material checks: its own
+    // and, in a set or a group, those of everything inside.
+    repeated Control controls = 11;
+
+    // Frameworks lists the frameworks the controls belong to. A framework
+    // carries the name and the definition a policy set declares for it and
+    // only its ID otherwise.
+    repeated FrameworkRef frameworks = 12;
+
+    // Context lists the context values the material reads, keyed by name:
+    // its own and those it inherits or contains. It tells an application
+    // which values it needs to supply to evaluate the material.
+    map<string, ContextVal> context = 13;
+
+    // Transformers lists the IDs of the transformers the material loads.
+    // The engine evaluating it needs to have them. Sorted, without
+    // duplicates.
+    repeated string transformers = 14;
+
+    // Runtimes lists the evaluator runtimes the material's code runs on.
+    // Sorted, without duplicates.
+    repeated string runtimes = 15;
+
+    // Tenet titles lists the titles of the tenets of a policy or, in a set
+    // or a group, of the policies inside. They complete the name and the
+    // description as text to search.
+    repeated string tenet_titles = 16;
+
+    // Expiration date of the material, when it has one.
+    optional google.protobuf.Timestamp expiration = 17;
+
+    // Pins identities is true when the material names the identities that
+    // must have signed the evidence it evaluates.
+    bool pins_identities = 18;
+
+    // Signed is true when the material's file is a signed envelope instead
+    // of the bare material.
+    bool signed = 19;
+
+    // Signers lists the identities that signed the material, as verified
+    // when the index was built. Empty when the material is not signed or
+    // its signature was not verified.
+    repeated carabiner.signer.v1.Identity signers = 20;
+
+    // Uses lists the materials this one pulls in by reference, in the order
+    // it declares them.
+    repeated IndexReference uses = 21;
+
+    // Used by lists the paths of the entries of this index that reference
+    // this material. Sorted.
+    repeated string used_by = 22;
+}
+
+// IndexReference is a reference from an indexed material to another one.
+message IndexReference {
+    // ID the reference names, when it names one.
+    string id = 1;
+
+    // URI of the referenced material as written in the referencing one.
+    string uri = 2;
+
+    // Path of the referenced material's entry when it is part of the
+    // indexed collection. Empty when the reference leaves the collection.
+    string path = 3;
+
+    // Kind of the referenced material.
+    MaterialKind kind = 4;
+}
