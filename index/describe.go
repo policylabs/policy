@@ -4,16 +4,21 @@
 package index
 
 import (
+	"errors"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/carabiner-dev/vcslocator"
 	intoto "github.com/in-toto/attestation/go/v1"
+	"github.com/policylabs/attestation"
 	"google.golang.org/protobuf/proto"
 
 	api "github.com/policylabs/policy/api/v1"
 )
+
+// ErrNoMaterial is returned when there is no policy material to describe.
+var ErrNoMaterial = errors.New("no policy material to describe")
 
 // summary accumulates what an entry reports about its material and about
 // everything the material contains.
@@ -40,6 +45,53 @@ func newSummary() *summary {
 		frameworks:     map[string]*api.FrameworkRef{},
 		context:        map[string]*api.ContextVal{},
 	}
+}
+
+// Describe returns the index entry of one compiled policy material: the
+// set, the policy or the group a compiler returned, of which one is not
+// nil. It is how a material is described outside of a collection, such as
+// a file at hand: the entry reports the kind of the material, its own data
+// and what the material and everything it contains evaluate and need (the
+// predicate types, the context values, the controls).
+//
+// verification is the result of verifying the signature of the material,
+// nil when it is not signed. The entry has no path and no location, which
+// are those of a material in a collection: the caller knows where the
+// material came from.
+func Describe(
+	set *api.PolicySet, pcy *api.Policy, grp *api.PolicyGroup, verification attestation.Verification,
+) (*api.IndexEntry, error) {
+	entry := &api.IndexEntry{}
+	switch {
+	case set != nil:
+		entry.Kind = api.MaterialKind_MATERIAL_KIND_POLICY_SET
+	case grp != nil:
+		entry.Kind = api.MaterialKind_MATERIAL_KIND_POLICY_GROUP
+	case pcy != nil:
+		entry.Kind = api.MaterialKind_MATERIAL_KIND_POLICY
+	}
+	setSignature(entry, verification)
+	if err := describe(entry, set, pcy, grp); err != nil {
+		return nil, err
+	}
+	return entry, nil
+}
+
+// describe fills an entry from a compiled material.
+func describe(entry *api.IndexEntry, set *api.PolicySet, pcy *api.Policy, grp *api.PolicyGroup) error {
+	s := newSummary()
+	switch {
+	case set != nil:
+		describeSet(entry, s, set)
+	case grp != nil:
+		describeGroup(entry, s, grp)
+	case pcy != nil:
+		describePolicy(entry, s, pcy)
+	default:
+		return ErrNoMaterial
+	}
+	s.fill(entry)
+	return nil
 }
 
 // describeSet fills an entry from a compiled policy set.
