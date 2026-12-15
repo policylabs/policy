@@ -317,19 +317,9 @@ func (b *Builder) buildEntry(dir string, m *material) (*api.IndexEntry, error) {
 	}
 
 	setSignature(entry, ver)
-
-	s := newSummary()
-	switch {
-	case set != nil:
-		describeSet(entry, s, set)
-	case grp != nil:
-		describeGroup(entry, s, grp)
-	case pcy != nil:
-		describePolicy(entry, s, pcy)
-	default:
-		return nil, errors.New("compiler returned no policy material")
+	if err := describe(entry, set, pcy, grp); err != nil {
+		return nil, err
 	}
-	s.fill(entry)
 	return entry, nil
 }
 
