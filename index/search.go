@@ -37,6 +37,13 @@ type Query struct {
 	// Controls selects the materials checking any of these controls.
 	Controls []ControlFilter
 
+	// ControlLabels selects the materials checking a control whose label
+	// (FRAMEWORK-CLASS-ID, see api.Control.Label) is one of these or
+	// starts with one of them, up to a separator: "OSPS-AC" selects
+	// OSPS-AC-03 and "OSPS" every control of the framework, but "OSPS-A"
+	// selects nothing. Case is not significant.
+	ControlLabels []string
+
 	// Text selects the materials that have all of its words in their ID,
 	// name, description, path or tenet titles. Case is not significant.
 	Text string
@@ -62,6 +69,17 @@ func (f *ControlFilter) matches(c *api.Control) bool {
 	return (f.Framework == "" || strings.EqualFold(f.Framework, c.GetFramework())) &&
 		(f.Class == "" || strings.EqualFold(f.Class, c.GetClass())) &&
 		(f.ID == "" || strings.EqualFold(f.ID, c.GetId()))
+}
+
+// labelMatches reports if the label of a control is the one wanted or one
+// under it: the wanted label followed by a separator and more.
+func labelMatches(label, want string) bool {
+	label = strings.ToLower(label)
+	want = strings.ToLower(strings.TrimSuffix(want, "-"))
+	if label == "" || want == "" {
+		return false
+	}
+	return label == want || strings.HasPrefix(label, want+"-")
 }
 
 // Search returns the entries of the index the query selects, in the order
@@ -102,6 +120,11 @@ func (q *Query) selects(e *api.IndexEntry, words []string) bool {
 	}
 	if len(q.Controls) > 0 && !slices.ContainsFunc(e.GetControls(), func(c *api.Control) bool {
 		return slices.ContainsFunc(q.Controls, func(f ControlFilter) bool { return f.matches(c) })
+	}) {
+		return false
+	}
+	if len(q.ControlLabels) > 0 && !slices.ContainsFunc(e.GetControls(), func(c *api.Control) bool {
+		return slices.ContainsFunc(q.ControlLabels, func(want string) bool { return labelMatches(c.Label(), want) })
 	}) {
 		return false
 	}

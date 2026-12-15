@@ -90,6 +90,17 @@ func TestSearch(t *testing.T) {
 			&Query{Kinds: []api.MaterialKind{api.MaterialKind_MATERIAL_KIND_POLICY_SET, api.MaterialKind_MATERIAL_KIND_POLICY_GROUP}},
 			[]string{pathBaseline, pathSLSASet},
 		},
+		{"label", &Query{ControlLabels: []string{"OSPS-VM-05"}}, []string{pathBaseline}},
+		{"label-case", &Query{ControlLabels: []string{"osps-vm-05"}}, []string{pathBaseline}},
+		{"label-class", &Query{ControlLabels: []string{"OSPS-VM"}}, []string{pathBaseline}},
+		{"label-framework", &Query{ControlLabels: []string{"SLSA"}}, []string{pathSLSASet, pathBuilder}},
+		{"label-trailing-separator", &Query{ControlLabels: []string{"OSPS-VM-"}}, []string{pathBaseline}},
+		{"label-any-of", &Query{ControlLabels: []string{"OSPS-VM", "SLSA-BUILD-LEVEL_1"}}, []string{pathBaseline, pathSLSASet, pathBuilder}},
+		// A label matches whole components only
+		{"label-partial-component", &Query{ControlLabels: []string{"OSPS-V"}}, []string{}},
+		{"label-other", &Query{ControlLabels: []string{"OSPS-VM-06"}}, []string{}},
+		{"label-empty", &Query{ControlLabels: []string{""}}, []string{}},
+		{"label-and-kind", &Query{ControlLabels: []string{"SLSA"}, Kinds: []api.MaterialKind{api.MaterialKind_MATERIAL_KIND_POLICY}}, []string{pathBuilder}},
 		{"type", &Query{PredicateTypes: types(typeSLSA)}, []string{pathSLSASet, pathBuilder}},
 		{"type-any-of", &Query{PredicateTypes: types(typeSPDX, typeOSV+"@v1")}, []string{pathBaseline, pathOSV, pathBuilder}},
 		// The attestation carries a more precise version than asked for

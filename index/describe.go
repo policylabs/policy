@@ -307,6 +307,6 @@ func Source(locator, commit string) *intoto.ResourceDescriptor {
 	return &intoto.ResourceDescriptor{
 		Name:   locator,
 		Uri:    locator,
-		Digest: map[string]string{"gitCommit": commit},
+		Digest: map[string]string{gitCommitDigest: commit},
 	}
 }
