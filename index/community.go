@@ -5,7 +5,6 @@ package index
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -101,13 +100,19 @@ func Read(
 		funcs = append(funcs, options.WithIdentityString(allowed...))
 	}
 
+	// Anything that is not there as a file is taken for a reference. An
+	// error other than "does not exist" does not tell them apart: to
+	// Windows a reference, with the colon before its tag, is not a file
+	// that is missing but a name that is not valid.
 	var idx *api.Index
 	var verification attestation.Verification
-	data, err := os.ReadFile(location)
-	switch {
-	case err == nil:
-		idx, verification, err = Parse(data, funcs...)
-	case errors.Is(err, os.ErrNotExist):
+	var err error
+	if _, statErr := os.Stat(location); statErr == nil {
+		var data []byte
+		if data, err = os.ReadFile(location); err == nil {
+			idx, verification, err = Parse(data, funcs...)
+		}
+	} else {
 		idx, verification, err = Open(ctx, location, opts.Registry, funcs...)
 	}
 	if err != nil {
