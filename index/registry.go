@@ -117,7 +117,7 @@ func Tags(rev *Revision) []string {
 func SourceAnnotations(idx *api.Index) map[string]string {
 	annotations := map[string]string{}
 	if uri := idx.GetSource().GetUri(); uri != "" {
-		annotations[ocispec.AnnotationSource] = strings.TrimPrefix(uri, "git+")
+		annotations[ocispec.AnnotationSource] = strings.TrimPrefix(uri, gitLocatorPrefix)
 	}
 	if commit := sourceCommit(idx.GetSource()); commit != "" {
 		annotations[ocispec.AnnotationRevision] = commit

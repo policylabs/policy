@@ -348,7 +348,7 @@ func (b *Builder) locationURI(rel string) string {
 
 // sourceCommit returns the commit in the digests of the source descriptor.
 func sourceCommit(source *intoto.ResourceDescriptor) string {
-	for _, algo := range []string{"gitCommit", "sha1"} {
+	for _, algo := range []string{gitCommitDigest, "sha1"} {
 		if commit := source.GetDigest()[algo]; commit != "" {
 			return commit
 		}
