@@ -231,7 +231,13 @@ type IndexEntry struct {
 	Uses []*IndexReference `protobuf:"bytes,21,rep,name=uses,proto3" json:"uses,omitempty"`
 	// Used by lists the paths of the entries of this index that reference
 	// this material. Sorted.
-	UsedBy        []string `protobuf:"bytes,22,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
+	UsedBy []string `protobuf:"bytes,22,rep,name=used_by,json=usedBy,proto3" json:"used_by,omitempty"`
+	// Annotations carry what whoever keeps the collection knows about the
+	// material and the material does not say, keyed by name. A key is
+	// prefixed with a domain of who defines it ("example.com/state"). They
+	// do not change how the material is fetched or evaluated, and a reader
+	// ignores those it does not know.
+	Annotations   map[string]string `protobuf:"bytes,23,rep,name=annotations,proto3" json:"annotations,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -420,6 +426,13 @@ func (x *IndexEntry) GetUsedBy() []string {
 	return nil
 }
 
+func (x *IndexEntry) GetAnnotations() map[string]string {
+	if x != nil {
+		return x.Annotations
+	}
+	return nil
+}
+
 // IndexReference is a reference from an indexed material to another one.
 type IndexReference struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -502,7 +515,7 @@ const file_carabiner_policy_v1_index_proto_rawDesc = "" +
 	"\x05Index\x12B\n" +
 	"\x06source\x18\x01 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\x06source\x12.\n" +
 	"\x04date\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04date\x129\n" +
-	"\aentries\x18\x03 \x03(\v2\x1f.carabiner.policy.v1.IndexEntryR\aentries\"\x90\b\n" +
+	"\aentries\x18\x03 \x03(\v2\x1f.carabiner.policy.v1.IndexEntryR\aentries\"\xa4\t\n" +
 	"\n" +
 	"IndexEntry\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x125\n" +
@@ -532,10 +545,14 @@ const file_carabiner_policy_v1_index_proto_rawDesc = "" +
 	"\x06signed\x18\x13 \x01(\bR\x06signed\x127\n" +
 	"\asigners\x18\x14 \x03(\v2\x1d.carabiner.signer.v1.IdentityR\asigners\x127\n" +
 	"\x04uses\x18\x15 \x03(\v2#.carabiner.policy.v1.IndexReferenceR\x04uses\x12\x17\n" +
-	"\aused_by\x18\x16 \x03(\tR\x06usedBy\x1a[\n" +
+	"\aused_by\x18\x16 \x03(\tR\x06usedBy\x12R\n" +
+	"\vannotations\x18\x17 \x03(\v20.carabiner.policy.v1.IndexEntry.AnnotationsEntryR\vannotations\x1a[\n" +
 	"\fContextEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
-	"\x05value\x18\x02 \x01(\v2\x1f.carabiner.policy.v1.ContextValR\x05value:\x028\x01B\r\n" +
+	"\x05value\x18\x02 \x01(\v2\x1f.carabiner.policy.v1.ContextValR\x05value:\x028\x01\x1a>\n" +
+	"\x10AnnotationsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
 	"\v_expiration\"}\n" +
 	"\x0eIndexReference\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
@@ -563,39 +580,41 @@ func file_carabiner_policy_v1_index_proto_rawDescGZIP() []byte {
 }
 
 var file_carabiner_policy_v1_index_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_carabiner_policy_v1_index_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_carabiner_policy_v1_index_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_carabiner_policy_v1_index_proto_goTypes = []any{
 	(MaterialKind)(0),             // 0: carabiner.policy.v1.MaterialKind
 	(*Index)(nil),                 // 1: carabiner.policy.v1.Index
 	(*IndexEntry)(nil),            // 2: carabiner.policy.v1.IndexEntry
 	(*IndexReference)(nil),        // 3: carabiner.policy.v1.IndexReference
 	nil,                           // 4: carabiner.policy.v1.IndexEntry.ContextEntry
-	(*v1.ResourceDescriptor)(nil), // 5: in_toto_attestation.v1.ResourceDescriptor
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
-	(*Control)(nil),               // 7: carabiner.policy.v1.Control
-	(*FrameworkRef)(nil),          // 8: carabiner.policy.v1.FrameworkRef
-	(*v11.Identity)(nil),          // 9: carabiner.signer.v1.Identity
-	(*ContextVal)(nil),            // 10: carabiner.policy.v1.ContextVal
+	nil,                           // 5: carabiner.policy.v1.IndexEntry.AnnotationsEntry
+	(*v1.ResourceDescriptor)(nil), // 6: in_toto_attestation.v1.ResourceDescriptor
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*Control)(nil),               // 8: carabiner.policy.v1.Control
+	(*FrameworkRef)(nil),          // 9: carabiner.policy.v1.FrameworkRef
+	(*v11.Identity)(nil),          // 10: carabiner.signer.v1.Identity
+	(*ContextVal)(nil),            // 11: carabiner.policy.v1.ContextVal
 }
 var file_carabiner_policy_v1_index_proto_depIdxs = []int32{
-	5,  // 0: carabiner.policy.v1.Index.source:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	6,  // 1: carabiner.policy.v1.Index.date:type_name -> google.protobuf.Timestamp
+	6,  // 0: carabiner.policy.v1.Index.source:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	7,  // 1: carabiner.policy.v1.Index.date:type_name -> google.protobuf.Timestamp
 	2,  // 2: carabiner.policy.v1.Index.entries:type_name -> carabiner.policy.v1.IndexEntry
 	0,  // 3: carabiner.policy.v1.IndexEntry.kind:type_name -> carabiner.policy.v1.MaterialKind
-	5,  // 4: carabiner.policy.v1.IndexEntry.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	7,  // 5: carabiner.policy.v1.IndexEntry.controls:type_name -> carabiner.policy.v1.Control
-	8,  // 6: carabiner.policy.v1.IndexEntry.frameworks:type_name -> carabiner.policy.v1.FrameworkRef
+	6,  // 4: carabiner.policy.v1.IndexEntry.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	8,  // 5: carabiner.policy.v1.IndexEntry.controls:type_name -> carabiner.policy.v1.Control
+	9,  // 6: carabiner.policy.v1.IndexEntry.frameworks:type_name -> carabiner.policy.v1.FrameworkRef
 	4,  // 7: carabiner.policy.v1.IndexEntry.context:type_name -> carabiner.policy.v1.IndexEntry.ContextEntry
-	6,  // 8: carabiner.policy.v1.IndexEntry.expiration:type_name -> google.protobuf.Timestamp
-	9,  // 9: carabiner.policy.v1.IndexEntry.signers:type_name -> carabiner.signer.v1.Identity
+	7,  // 8: carabiner.policy.v1.IndexEntry.expiration:type_name -> google.protobuf.Timestamp
+	10, // 9: carabiner.policy.v1.IndexEntry.signers:type_name -> carabiner.signer.v1.Identity
 	3,  // 10: carabiner.policy.v1.IndexEntry.uses:type_name -> carabiner.policy.v1.IndexReference
-	0,  // 11: carabiner.policy.v1.IndexReference.kind:type_name -> carabiner.policy.v1.MaterialKind
-	10, // 12: carabiner.policy.v1.IndexEntry.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	5,  // 11: carabiner.policy.v1.IndexEntry.annotations:type_name -> carabiner.policy.v1.IndexEntry.AnnotationsEntry
+	0,  // 12: carabiner.policy.v1.IndexReference.kind:type_name -> carabiner.policy.v1.MaterialKind
+	11, // 13: carabiner.policy.v1.IndexEntry.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_carabiner_policy_v1_index_proto_init() }
@@ -611,7 +630,7 @@ func file_carabiner_policy_v1_index_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_carabiner_policy_v1_index_proto_rawDesc), len(file_carabiner_policy_v1_index_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
