@@ -140,6 +140,13 @@ message IndexEntry {
     // Used by lists the paths of the entries of this index that reference
     // this material. Sorted.
     repeated string used_by = 22;
+
+    // Annotations carry what whoever keeps the collection knows about the
+    // material and the material does not say, keyed by name. A key is
+    // prefixed with a domain of who defines it ("example.com/state"). They
+    // do not change how the material is fetched or evaluated, and a reader
+    // ignores those it does not know.
+    map<string, string> annotations = 23;
 }
 
 // IndexReference is a reference from an indexed material to another one.

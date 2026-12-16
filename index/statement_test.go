@@ -32,6 +32,7 @@ func statedIndex() *api.Index {
 				Id:             "no-vulns",
 				PredicateTypes: []string{typeOSV + "@v1"},
 				Context:        map[string]*api.ContextVal{"b": {Type: "string"}, "a": {Type: "bool"}},
+				Annotations:    map[string]string{"example.com/state": "retired", "example.com/owner": "security"},
 			},
 		},
 	}
