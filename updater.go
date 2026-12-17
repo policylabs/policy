@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,11 @@ import (
 type RefUpdate struct {
 	Old *api.PolicyRef
 	New *api.PolicyRef
+
+	// Compiled is set when the file is a compiled policy. The references are
+	// then to the source it was compiled from, and updating it is compiling
+	// the source again.
+	Compiled bool
 
 	// Changes are the differences between the two versions of the policy,
 	// each compiled with everything it references. It is empty when the
@@ -96,6 +102,10 @@ const defaultUpdaterParallel = 4
 // an update when the policy at that commit is another one, as Compare tells
 // with both versions compiled: a change in a policy it references counts, and
 // a commit that left all of them as they were does not.
+//
+// A compiled policy is checked too, when its origin names the commit of the
+// source it was compiled from: one that was compiled from its repository and
+// not from a file. It has to be what that source compiles to.
 //
 // The references that could not be checked are returned as a RefCheckErrors,
 // together with the updates found in the others.
@@ -199,6 +209,11 @@ func checkRef(ctx context.Context, upstream *upstreamReader, ref *extractedRef) 
 		if len(changes) == 0 {
 			return nil, nil
 		}
+		if ref.compiled != nil {
+			if err := verifyAsCompiled(ref.compiled, older.document); err != nil {
+				return nil, fmt.Errorf("there is an update, but the file cannot be updated: %w", err)
+			}
+		}
 	}
 
 	// A digest left as it was would not match the new version.
@@ -217,7 +232,7 @@ func checkRef(ctx context.Context, upstream *upstreamReader, ref *extractedRef) 
 	if newRef.GetLocation().GetDownloadLocation() != "" {
 		newRef.Location.DownloadLocation = newLocator
 	}
-	return &RefUpdate{Old: ref.original, New: newRef, Changes: changes}, nil
+	return &RefUpdate{Old: ref.original, New: newRef, Compiled: ref.compiled != nil, Changes: changes}, nil
 }
 
 // upstreamReader reads policies from their repositories, each commit and
@@ -266,6 +281,7 @@ func (ur *upstreamReader) version(ctx context.Context, locator string) (*policyV
 		if err != nil {
 			return nil, fmt.Errorf("compiling: %w", err)
 		}
+		recordOriginLocation(locator, set, pcy, grp)
 		return &policyVersion{data: data, document: PolicyOrSetOrGroup(set, pcy, grp)}, nil
 	})
 }
@@ -311,19 +327,37 @@ func (u *Updater) Update(locations ...string) (map[string][]*RefUpdate, error) {
 // were computed elsewhere (e.g. loaded from a previously-saved plan) and
 // only the filesystem patch step needs to run. Returns the subset of
 // updates that were actually applied (i.e. whose old values were present
-// in their source file).
+// in their source file). A file that cannot be updated does not keep the
+// others from being updated.
+//
+// A compiled policy is replaced with what the new version of its source
+// compiles to. It is an error when the file is signed (ErrSigned) or is not
+// what its source compiled to (ErrNotAsCompiled).
 func (u *Updater) ApplyUpdates(updates map[string][]*RefUpdate) (map[string][]*RefUpdate, error) {
 	applied := map[string][]*RefUpdate{}
-	for file, refs := range updates {
+	upstream := &upstreamReader{fetcher: NewFetcher()}
+	var errs []error
+	for _, file := range slices.Sorted(maps.Keys(updates)) {
+		refs := updates[file]
+		if len(refs) == 1 && refs[0].Compiled {
+			updated, err := applyCompiledUpdate(context.Background(), upstream, file, refs[0])
+			if err != nil {
+				errs = append(errs, fmt.Errorf("updating %s: %w", file, err))
+			} else if updated {
+				applied[file] = refs
+			}
+			continue
+		}
 		patched, err := applyRefUpdates(file, refs)
 		if err != nil {
-			return applied, fmt.Errorf("patching %s: %w", file, err)
+			errs = append(errs, fmt.Errorf("patching %s: %w", file, err))
+			continue
 		}
 		if len(patched) > 0 {
 			applied[file] = patched
 		}
 	}
-	return applied, nil
+	return applied, errors.Join(errs...)
 }
 
 // applyRefUpdates rewrites file in place, replacing the URI, the download
@@ -514,6 +548,9 @@ type extractedRef struct {
 	file       string
 	original   *api.PolicyRef
 	components *vcslocator.Components
+	// compiled is the document in the file when the file is a compiled
+	// policy, and original a reference to the source of it.
+	compiled any
 	// err is why the reference cannot be checked, when it has no components.
 	err error
 }
@@ -629,8 +666,13 @@ func (u *Updater) extractAllRefs(files []string) []*extractedRef {
 		if err != nil {
 			continue
 		}
-		for _, ref := range documentRefs(data) {
-			extracted := &extractedRef{file: path, original: ref}
+		compiled, source := compiledSource(data)
+		found := documentRefs(data)
+		if source != nil {
+			found = []*api.PolicyRef{source}
+		}
+		for _, ref := range found {
+			extracted := &extractedRef{file: path, original: ref, compiled: compiled}
 			comps, err := vcslocator.Locator(ref.GetSourceURL()).Parse()
 			if err != nil || comps.Tool != vcslocator.ToolGit {
 				extracted.err = errors.New("it is not in a git repository, so it has no versions to look up")
