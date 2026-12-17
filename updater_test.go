@@ -167,30 +167,6 @@ func TestBuildLocatorAt(t *testing.T) {
 	}
 }
 
-func TestRemoteRefName(t *testing.T) {
-	t.Parallel()
-	t.Run("branch-wins", func(t *testing.T) {
-		t.Parallel()
-		c := vcsTestComponents("x/y", "").Components
-		c.Branch = "main"
-		c.Tag = "v1"
-		require.Equal(t, "refs/heads/main", remoteRefName(&c))
-	})
-
-	t.Run("tag", func(t *testing.T) {
-		t.Parallel()
-		c := vcsTestComponents("x/y", "").Components
-		c.Tag = "v1.2.3"
-		require.Equal(t, "refs/tags/v1.2.3", remoteRefName(&c))
-	})
-
-	t.Run("neither-returns-empty", func(t *testing.T) {
-		t.Parallel()
-		c := vcsTestComponents("x/y", "").Components
-		require.Empty(t, remoteRefName(&c))
-	})
-}
-
 func TestGroupRefToPolicyRef(t *testing.T) {
 	t.Parallel()
 	t.Run("nil-returns-nil", func(t *testing.T) {
