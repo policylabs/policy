@@ -5,35 +5,71 @@ package policy
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/carabiner-dev/hasher"
 	"github.com/carabiner-dev/vcslocator"
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/config"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/storage/memory"
 	intoto "github.com/in-toto/attestation/go/v1"
-	"github.com/nozzle/throttler"
 	"google.golang.org/protobuf/proto"
 
 	api "github.com/policylabs/policy/api/v1"
 	"github.com/policylabs/policy/options"
 )
 
-// RefUpdate describes one external reference whose upstream content has
-// changed. Old is the reference as it appears in the policy source; New
-// is a ref pointing at the new commit with refreshed digests.
+// RefUpdate describes one external reference whose policy has changed
+// upstream. Old is the reference as it appears in the policy source; New is
+// a ref pointing at the new commit with refreshed digests.
 type RefUpdate struct {
 	Old *api.PolicyRef
 	New *api.PolicyRef
+
+	// Changes are the differences between the two versions of the policy,
+	// each compiled with everything it references. It is empty when the
+	// version the old reference points to is not known, because nothing in it
+	// names a commit.
+	Changes []*Change
+}
+
+// RefCheckError is the failure to check one reference for updates.
+type RefCheckError struct {
+	// File is the policy source file the reference is in.
+	File string
+	Ref  *api.PolicyRef
+	Err  error
+}
+
+func (e *RefCheckError) Error() string {
+	return fmt.Sprintf("%s: checking %s: %v", e.File, e.Ref.GetSourceURL(), e.Err)
+}
+
+func (e *RefCheckError) Unwrap() error { return e.Err }
+
+// RefCheckErrors are the references that could not be checked for updates.
+type RefCheckErrors []*RefCheckError
+
+func (e RefCheckErrors) Error() string {
+	msgs := make([]string, 0, len(e))
+	for _, err := range e {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "\n")
+}
+
+func (e RefCheckErrors) Unwrap() []error {
+	errs := make([]error, 0, len(e))
+	for _, err := range e {
+		errs = append(errs, err)
+	}
+	return errs
 }
 
 // Updater checks policy source files for references that have updates
@@ -45,14 +81,24 @@ type Updater struct {
 
 // NewUpdater returns a new Updater with sane defaults.
 func NewUpdater() *Updater {
-	return &Updater{MaxParallel: 4}
+	return &Updater{MaxParallel: defaultUpdaterParallel}
 }
+
+const defaultUpdaterParallel = 4
 
 // CheckUpdates resolves each location (a policy file, a directory, or a
 // VCS locator) into a set of policy source files, extracts their external
-// references and checks each referenced repository for updates. The
-// returned map is keyed by source file path and lists the references that
-// need to be updated.
+// references and checks each one for updates. The returned map is keyed by
+// source file path and lists the references that need to be updated.
+//
+// A reference is checked against the latest commit of the branch or tag it
+// names, or of the default branch when it names a commit or nothing. There is
+// an update when the policy at that commit is another one, as Compare tells
+// with both versions compiled: a change in a policy it references counts, and
+// a commit that left all of them as they were does not.
+//
+// The references that could not be checked are returned as a RefCheckErrors,
+// together with the updates found in the others.
 func (u *Updater) CheckUpdates(locations ...string) (map[string][]*RefUpdate, error) {
 	if len(locations) == 0 {
 		return nil, errors.New("no locations provided")
@@ -68,160 +114,160 @@ func (u *Updater) CheckUpdates(locations ...string) (map[string][]*RefUpdate, er
 	}
 
 	refs := u.extractAllRefs(sources)
-	if len(refs) == 0 {
-		return map[string][]*RefUpdate{}, nil
-	}
+	updates := make([]*RefUpdate, len(refs))
+	failures := make([]error, len(refs))
 
 	parallel := u.MaxParallel
 	if parallel <= 0 {
-		parallel = 4
+		parallel = defaultUpdaterParallel
 	}
+	slots := make(chan struct{}, parallel)
+	upstream := &upstreamReader{fetcher: NewFetcher()}
+	var wg sync.WaitGroup
+	for i, ref := range refs {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			updates[i], failures[i] = checkRef(context.Background(), upstream, ref)
+		})
+	}
+	wg.Wait()
 
-	type repoKey struct {
-		url, refName string
-	}
-	heads := map[repoKey]string{}
-	var hmu sync.Mutex
-
-	byRepo := map[repoKey][]*extractedRef{}
-	for _, r := range refs {
-		if r.components == nil {
-			continue
-		}
-		k := repoKey{url: r.components.RepoURL(), refName: remoteRefName(r.components)}
-		byRepo[k] = append(byRepo[k], r)
-	}
-
-	// 1) Resolve latest commit per unique (repo, ref) in parallel.
-	t := throttler.New(parallel, len(byRepo))
-	var headErr error
-	var hErrMu sync.Mutex
-	for k := range byRepo {
-		go func(k repoKey) {
-			h, err := lsRemoteHead(k.url, k.refName)
-			if err != nil {
-				hErrMu.Lock()
-				if headErr == nil {
-					headErr = fmt.Errorf("ls-remote %s: %w", k.url, err)
-				}
-				hErrMu.Unlock()
-				t.Done(nil)
-				return
-			}
-			hmu.Lock()
-			heads[k] = h
-			hmu.Unlock()
-			t.Done(nil)
-		}(k)
-		t.Throttle()
-	}
-	if headErr != nil {
-		return nil, headErr
-	}
-
-	// 2) For each ref with a changed head, fetch the file at old and new
-	//    and compare digests.
 	results := map[string][]*RefUpdate{}
-	var rmu sync.Mutex
-
-	// Cache fetched file bytes by locator-at-commit string.
-	byteCache := map[string][]byte{}
-	var bmu sync.Mutex
-	fetchBytes := func(locator string) ([]byte, error) {
-		bmu.Lock()
-		if b, ok := byteCache[locator]; ok {
-			bmu.Unlock()
-			return b, nil
+	var unchecked RefCheckErrors
+	for i, ref := range refs {
+		switch {
+		case failures[i] != nil:
+			unchecked = append(unchecked, &RefCheckError{File: ref.file, Ref: ref.original, Err: failures[i]})
+		case updates[i] != nil:
+			results[ref.file] = append(results[ref.file], updates[i])
 		}
-		bmu.Unlock()
-		var buf bytes.Buffer
-		if err := vcslocator.CopyFile(locator, &buf); err != nil {
+	}
+	if len(unchecked) > 0 {
+		return results, unchecked
+	}
+	return results, nil
+}
+
+// checkRef checks one reference. It returns nil when there is no update.
+func checkRef(ctx context.Context, upstream *upstreamReader, ref *extractedRef) (*RefUpdate, error) {
+	if ref.err != nil {
+		return nil, ref.err
+	}
+
+	latest, err := upstream.latestCommit(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("looking up the latest commit: %w", err)
+	}
+
+	// The commit it is at can be in the locator, where it may be
+	// abbreviated, or in the digests.
+	oldDigests := ref.original.GetLocation().GetDigest()
+	current := strings.ToLower(ref.components.Commit)
+	if current == "" {
+		current = strings.ToLower(oldDigests[string(intoto.AlgorithmGitCommit)])
+	}
+	if current != "" && strings.HasPrefix(latest, current) {
+		return nil, nil
+	}
+
+	newLocator := buildLocatorAt(ref.components, latest)
+	newer, err := upstream.version(ctx, newLocator)
+	if err != nil {
+		return nil, fmt.Errorf("reading the policy at the latest commit: %w", err)
+	}
+	newDigests, err := computeDigests(newer.data, oldDigests)
+	if err != nil {
+		return nil, err
+	}
+
+	var changes []*Change
+	if current == "" {
+		// All there is to tell the version it is at are its digests.
+		if digestsMatch(oldDigests, newDigests) {
+			return nil, nil
+		}
+	} else {
+		older, err := upstream.version(ctx, buildLocatorAt(ref.components, current))
+		if err != nil {
+			return nil, fmt.Errorf("reading the policy at its current commit: %w", err)
+		}
+		changes, err = Compare(older.document, newer.document)
+		if err != nil {
+			return nil, fmt.Errorf("comparing the versions: %w", err)
+		}
+		if len(changes) == 0 {
+			return nil, nil
+		}
+	}
+
+	// A digest left as it was would not match the new version.
+	newDigests[string(intoto.AlgorithmGitCommit)] = latest
+	for algo := range oldDigests {
+		if _, ok := newDigests[algo]; !ok {
+			return nil, fmt.Errorf("there is an update, but the %s digest of the reference cannot be computed", algo)
+		}
+	}
+
+	newRef := cloneRef(ref.original)
+	newRef.Location.Digest = newDigests
+	if newRef.GetLocation().GetUri() != "" {
+		newRef.Location.Uri = newLocator
+	}
+	if newRef.GetLocation().GetDownloadLocation() != "" {
+		newRef.Location.DownloadLocation = newLocator
+	}
+	return &RefUpdate{Old: ref.original, New: newRef, Changes: changes}, nil
+}
+
+// upstreamReader reads policies from their repositories, each commit and
+// each version of a policy once.
+type upstreamReader struct {
+	fetcher  *Fetcher
+	commits  sync.Map
+	versions sync.Map
+}
+
+// policyVersion is a policy as it is at a commit.
+type policyVersion struct {
+	data []byte
+	// document is the compiled policy, policy set or policy group.
+	document any
+}
+
+// once returns what read returned the first time it was called for the key.
+func once[T any](cache *sync.Map, key string, read func() (T, error)) (T, error) {
+	entry, _ := cache.LoadOrStore(key, sync.OnceValues(read))
+	return entry.(func() (T, error))() //nolint:errcheck,forcetypeassert // only these are stored
+}
+
+// latestCommit returns the commit the branch or tag of a reference points to,
+// the one of the default branch when it names a commit or nothing.
+func (ur *upstreamReader) latestCommit(ctx context.Context, ref *extractedRef) (string, error) {
+	revision := *ref.components
+	if revision.Commit != "" {
+		revision.RefString = ""
+	}
+	return once(&ur.commits, revision.RepoURL()+"@"+revision.RefString, func() (string, error) {
+		return resolveRemoteCommit(ctx, ref.original.GetSourceURL(), &revision)
+	})
+}
+
+// version reads and compiles the policy at a locator, which names a commit.
+func (ur *upstreamReader) version(ctx context.Context, locator string) (*policyVersion, error) {
+	return once(&ur.versions, locator, func() (*policyVersion, error) {
+		data, err := ur.fetcher.Get(ctx, locator)
+		if err != nil {
 			return nil, err
 		}
-		data := buf.Bytes()
-		bmu.Lock()
-		byteCache[locator] = data
-		bmu.Unlock()
-		return data, nil
-	}
-
-	t2 := throttler.New(parallel, len(refs))
-	for _, r := range refs {
-		go func(r *extractedRef) {
-			defer t2.Done(nil)
-			if r.components == nil {
-				return
-			}
-			k := repoKey{url: r.components.RepoURL(), refName: remoteRefName(r.components)}
-			hmu.Lock()
-			newCommit := heads[k]
-			hmu.Unlock()
-			oldCommit := r.components.Commit
-			if newCommit == "" || newCommit == oldCommit {
-				return
-			}
-
-			newLocator := buildLocatorAt(r.components, newCommit)
-			newBytes, err := fetchBytes(newLocator)
-			if err != nil {
-				return
-			}
-
-			oldDigests := map[string]string{}
-			if loc := r.original.GetLocation(); loc != nil {
-				for k, v := range loc.GetDigest() {
-					oldDigests[k] = v
-				}
-			}
-
-			// If the old ref had no recorded digest we need to fetch the
-			// old bytes to know whether content actually changed.
-			if _, haveSha256 := oldDigests["sha256"]; !haveSha256 && oldCommit != "" {
-				oldLocator := buildLocatorAt(r.components, oldCommit)
-				oldBytes, err := fetchBytes(oldLocator)
-				if err != nil {
-					return
-				}
-				oldHashed, err := hashBytes(oldBytes, []string{string(intoto.AlgorithmSHA256)})
-				if err != nil {
-					return
-				}
-				for k, v := range oldHashed {
-					oldDigests[k] = v
-				}
-			}
-
-			newDigests, err := computeDigests(newBytes, oldDigests)
-			if err != nil {
-				return
-			}
-			if newCommit != "" {
-				newDigests[string(intoto.AlgorithmGitCommit)] = newCommit
-			}
-
-			if digestsMatch(oldDigests, newDigests) {
-				return
-			}
-
-			newRef := cloneRef(r.original)
-			if newRef.Location == nil {
-				newRef.Location = &intoto.ResourceDescriptor{}
-			}
-			newRef.Location.Uri = newLocator
-			newRef.Location.DownloadLocation = ""
-			newRef.Location.Digest = newDigests
-
-			rmu.Lock()
-			results[r.file] = append(results[r.file], &RefUpdate{
-				Old: r.original,
-				New: newRef,
-			})
-			rmu.Unlock()
-		}(r)
-		t2.Throttle()
-	}
-
-	return results, nil
+		set, pcy, grp, err := NewCompiler().Compile( //nolint:contextcheck // the compiler takes no context
+			data, options.WithLocation(locator), options.WithVerifySignatures(false),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("compiling: %w", err)
+		}
+		return &policyVersion{data: data, document: PolicyOrSetOrGroup(set, pcy, grp)}, nil
+	})
 }
 
 // Update checks the given locations for available reference updates and
@@ -230,6 +276,9 @@ func (u *Updater) CheckUpdates(locations ...string) (map[string][]*RefUpdate, er
 // are skipped because their resolved files live in a temporary clone.
 // The returned map lists the updates that were actually applied, keyed
 // by source file path.
+//
+// The references that could not be checked do not keep the others from
+// being updated. They are returned as a RefCheckErrors.
 func (u *Updater) Update(locations ...string) (map[string][]*RefUpdate, error) {
 	if len(locations) == 0 {
 		return nil, errors.New("no locations provided")
@@ -246,10 +295,15 @@ func (u *Updater) Update(locations ...string) (map[string][]*RefUpdate, error) {
 	}
 
 	updates, err := u.CheckUpdates(local...)
-	if err != nil {
+	var unchecked RefCheckErrors
+	if err != nil && !errors.As(err, &unchecked) {
 		return nil, err
 	}
-	return u.ApplyUpdates(updates)
+	applied, applyErr := u.ApplyUpdates(updates)
+	if applyErr != nil {
+		return applied, errors.Join(applyErr, err)
+	}
+	return applied, err
 }
 
 // ApplyUpdates patches each file in the given updates map in place, using
@@ -272,10 +326,11 @@ func (u *Updater) ApplyUpdates(updates map[string][]*RefUpdate) (map[string][]*R
 	return applied, nil
 }
 
-// applyRefUpdates rewrites file in place, replacing every old
-// URI/DownloadLocation/digest value with its new counterpart. The
-// replacements are done as raw string substitutions so that the file's
-// formatting, comments, and non-policy content are preserved verbatim.
+// applyRefUpdates rewrites file in place, replacing the URI, the download
+// location and the digests of every old reference with those of its new
+// counterpart. The replacements are done as raw string substitutions so that
+// the file's formatting, comments, and non-policy content are preserved
+// verbatim. Nothing is written if they would change anything else.
 // Returns the list of updates whose values were actually present in the
 // file.
 func applyRefUpdates(file string, refs []*RefUpdate) ([]*RefUpdate, error) {
@@ -291,33 +346,15 @@ func applyRefUpdates(file string, refs []*RefUpdate) ([]*RefUpdate, error) {
 	out := string(data)
 	applied := []*RefUpdate{}
 	for _, r := range refs {
-		mutated := false
-		oldLoc := r.Old.GetLocation()
-		newLoc := r.New.GetLocation()
-		if oldLoc == nil || newLoc == nil {
-			continue
+		// The same reference can be in the file more than once. All of them
+		// are patched with the first.
+		patched := slices.ContainsFunc(applied, func(done *RefUpdate) bool {
+			return proto.Equal(done.Old.GetLocation(), r.Old.GetLocation())
+		})
+		if !patched {
+			out, patched = patchLocation(out, r.Old.GetLocation(), r.New.GetLocation())
 		}
-
-		if ov, nv := oldLoc.GetUri(), newLoc.GetUri(); ov != "" && ov != nv && strings.Contains(out, ov) {
-			out = strings.ReplaceAll(out, ov, nv)
-			mutated = true
-		}
-		if ov, nv := oldLoc.GetDownloadLocation(), newLoc.GetDownloadLocation(); ov != "" && ov != nv && strings.Contains(out, ov) {
-			out = strings.ReplaceAll(out, ov, nv)
-			mutated = true
-		}
-		for algo, ov := range oldLoc.GetDigest() {
-			nv, ok := newLoc.GetDigest()[algo]
-			if !ok || ov == "" || ov == nv {
-				continue
-			}
-			if !strings.Contains(out, ov) {
-				continue
-			}
-			out = strings.ReplaceAll(out, ov, nv)
-			mutated = true
-		}
-		if mutated {
+		if patched {
 			applied = append(applied, r)
 		}
 	}
@@ -325,10 +362,151 @@ func applyRefUpdates(file string, refs []*RefUpdate) ([]*RefUpdate, error) {
 	if len(applied) == 0 {
 		return applied, nil
 	}
+	if err := verifyPatch(data, []byte(out), applied); err != nil {
+		return nil, err
+	}
 	if err := os.WriteFile(file, []byte(out), info.Mode().Perm()); err != nil { //nolint:gosec // file is the policy source we just read; mode is preserved from its existing stat
 		return applied, err
 	}
 	return applied, nil
+}
+
+// patchLocation replaces the values of a location wherever the source has
+// it, and reports if it did. Other references can have the same digests, a
+// commit above all, so only those written in the same object as the URI are
+// replaced.
+func patchLocation(source string, older, newer *intoto.ResourceDescriptor) (string, bool) {
+	anchor := older.GetUri()
+	if anchor == "" {
+		anchor = older.GetDownloadLocation()
+	}
+	if anchor == "" || newer == nil {
+		return source, false
+	}
+
+	patched := false
+	// From the last to the first, so a replacement moves nothing that is
+	// still to be looked at.
+	for end := len(source); ; {
+		pos := strings.LastIndex(source[:end], anchor)
+		if pos < 0 {
+			return source, patched
+		}
+		end = pos
+		if !isWholeValue(source, pos, len(anchor)) {
+			continue
+		}
+		from, to := enclosingObject(source, pos)
+		object, ok := patchObject(source[from:to], older, newer)
+		if !ok {
+			continue
+		}
+		source = source[:from] + object + source[to:]
+		patched = true
+		end = min(end, from)
+	}
+}
+
+// patchObject replaces the values of a location in the text of the object
+// that has them. It reports false when the object is missing one, as it is
+// then another reference to the same place.
+func patchObject(object string, older, newer *intoto.ResourceDescriptor) (string, bool) {
+	type replacement struct{ from, to string }
+	replacements := []replacement{
+		{older.GetUri(), newer.GetUri()},
+		{older.GetDownloadLocation(), newer.GetDownloadLocation()},
+	}
+	for algo, digest := range older.GetDigest() {
+		if to, ok := newer.GetDigest()[algo]; ok {
+			replacements = append(replacements, replacement{digest, to})
+		}
+	}
+	original := object
+	for _, r := range replacements {
+		if r.from == "" || r.from == r.to {
+			continue
+		}
+		if !strings.Contains(original, r.from) {
+			return "", false
+		}
+		object = strings.ReplaceAll(object, r.from, r.to)
+	}
+	return object, object != original
+}
+
+// isWholeValue reports if the text at a position of a policy source is a
+// value, and not the start of a longer one or part of a comment.
+func isWholeValue(source string, pos, length int) bool {
+	if rest := source[pos+length:]; rest != "" && !strings.ContainsRune("\"' \t\r\n,]}", rune(rest[0])) {
+		return false
+	}
+	line := strings.TrimSpace(source[strings.LastIndex(source[:pos], "\n")+1 : pos])
+	return !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "//")
+}
+
+// enclosingObject returns the bounds of the innermost object around a
+// position of a policy source, all of it when there is none.
+func enclosingObject(source string, pos int) (from, to int) {
+	to = len(source)
+	depth := 0
+	for i := pos - 1; i >= 0; i-- {
+		if source[i] == '}' {
+			depth++
+		} else if source[i] == '{' {
+			if depth == 0 {
+				from = i
+				break
+			}
+			depth--
+		}
+	}
+	depth = 0
+	for i := pos; i < len(source); i++ {
+		if source[i] == '{' {
+			depth++
+		} else if source[i] == '}' {
+			if depth == 0 {
+				to = i + 1
+				break
+			}
+			depth--
+		}
+	}
+	return from, to
+}
+
+// verifyPatch checks that a patched source has the references it had, those
+// that were updated with their new values and the others untouched.
+func verifyPatch(before, after []byte, applied []*RefUpdate) error {
+	was, now := documentRefs(before), documentRefs(after)
+	if len(was) != len(now) {
+		return fmt.Errorf("patching would leave %d references out of %d", len(now), len(was))
+	}
+	for i := range was {
+		want := cloneRef(was[i]).GetLocation()
+		for _, update := range applied {
+			if !proto.Equal(update.Old.GetLocation(), was[i].GetLocation()) {
+				continue
+			}
+			newer := update.New.GetLocation()
+			if want.GetUri() != "" {
+				want.Uri = newer.GetUri()
+			}
+			if want.GetDownloadLocation() != "" {
+				want.DownloadLocation = newer.GetDownloadLocation()
+			}
+			for algo := range want.GetDigest() {
+				if digest, ok := newer.GetDigest()[algo]; ok {
+					want.Digest[algo] = digest
+				}
+			}
+			break
+		}
+		if !proto.Equal(want, now[i].GetLocation()) {
+			return fmt.Errorf("patching would not leave the reference to %s as it should be", was[i].GetSourceURL())
+		}
+	}
+	return nil
 }
 
 // extractedRef is the internal working copy of a reference under review.
@@ -336,6 +514,8 @@ type extractedRef struct {
 	file       string
 	original   *api.PolicyRef
 	components *vcslocator.Components
+	// err is why the reference cannot be checked, when it has no components.
+	err error
 }
 
 // collectSources turns each input location into a slice of local policy
@@ -444,67 +624,67 @@ func isPolicyFile(path string, parser *Parser) bool {
 // extractAllRefs parses each source file and collects external references.
 func (u *Updater) extractAllRefs(files []string) []*extractedRef {
 	var refs []*extractedRef
-	parser := NewParser()
 	for _, path := range files {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
-		set, pcy, grp, _, err := parser.ParseVerifyPolicyOrSetOrGroup(data, options.WithVerifySignatures(false))
-		if err != nil {
-			continue
+		for _, ref := range documentRefs(data) {
+			extracted := &extractedRef{file: path, original: ref}
+			comps, err := vcslocator.Locator(ref.GetSourceURL()).Parse()
+			if err != nil || comps.Tool != vcslocator.ToolGit {
+				extracted.err = errors.New("it is not in a git repository, so it has no versions to look up")
+			} else {
+				extracted.components = comps
+			}
+			refs = append(refs, extracted)
 		}
+	}
+	return refs
+}
 
-		add := func(ref *api.PolicyRef) {
-			if ref == nil || ref.GetLocation() == nil {
-				return
-			}
-			// A self reference follows the document it is in, there is
-			// no revision in it to move forward.
-			if api.IsSelfReference(ref.GetLocation().GetUri()) {
-				return
-			}
-			uri := ref.GetSourceURL()
-			if uri == "" {
-				return
-			}
-			comps, cerr := vcslocator.Locator(uri).Parse()
-			if cerr != nil {
-				return
-			}
-			refs = append(refs, &extractedRef{
-				file:       path,
-				original:   ref,
-				components: comps,
-			})
+// documentRefs returns the references of a policy source to other places. It
+// returns none when the source is not a policy, a policy set or a policy
+// group.
+func documentRefs(data []byte) []*api.PolicyRef {
+	set, pcy, grp, _, err := NewParser().ParseVerifyPolicyOrSetOrGroup(data, options.WithVerifySignatures(false))
+	if err != nil {
+		return nil
+	}
+
+	var refs []*api.PolicyRef
+	add := func(ref *api.PolicyRef) {
+		// A self reference follows the document it is in, there is
+		// no revision in it to move forward.
+		if ref.GetSourceURL() == "" || api.IsSelfReference(ref.GetLocation().GetUri()) {
+			return
 		}
-
-		switch {
-		case set != nil:
-			for _, r := range set.GetCommon().GetReferences() {
-				add(r)
-			}
-			for _, p := range set.GetPolicies() {
+		refs = append(refs, ref)
+	}
+	addGroup := func(g *api.PolicyGroup) {
+		add(groupRefToPolicyRef(g.GetSource()))
+		for _, b := range g.GetBlocks() {
+			for _, p := range b.GetPolicies() {
 				add(p.GetSource())
 			}
-			for _, g := range set.GetGroups() {
-				add(groupRefToPolicyRef(g.GetSource()))
-				for _, b := range g.GetBlocks() {
-					for _, p := range b.GetPolicies() {
-						add(p.GetSource())
-					}
-				}
-			}
-		case pcy != nil:
-			add(pcy.GetSource())
-		case grp != nil:
-			add(groupRefToPolicyRef(grp.GetSource()))
-			for _, b := range grp.GetBlocks() {
-				for _, p := range b.GetPolicies() {
-					add(p.GetSource())
-				}
-			}
 		}
+	}
+
+	switch {
+	case set != nil:
+		for _, r := range set.GetCommon().GetReferences() {
+			add(r)
+		}
+		for _, p := range set.GetPolicies() {
+			add(p.GetSource())
+		}
+		for _, g := range set.GetGroups() {
+			addGroup(g)
+		}
+	case pcy != nil:
+		add(pcy.GetSource())
+	case grp != nil:
+		addGroup(grp)
 	}
 	return refs
 }
@@ -593,53 +773,6 @@ func digestsMatch(oldDigests, newDigests map[string]string) bool {
 		overlap++
 	}
 	return overlap > 0
-}
-
-// lsRemoteHead queries the remote for the latest commit of refName. If
-// refName is empty, HEAD is resolved.
-func lsRemoteHead(repoURL, refName string) (string, error) {
-	rem := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{
-		Name: "origin",
-		URLs: []string{repoURL},
-	})
-	refs, err := rem.List(&git.ListOptions{})
-	if err != nil {
-		return "", err
-	}
-
-	if refName == "" {
-		for _, r := range refs {
-			if r.Name() == plumbing.HEAD && r.Type() == plumbing.SymbolicReference {
-				refName = r.Target().String()
-				break
-			}
-		}
-	}
-
-	for _, r := range refs {
-		if r.Name().String() == refName {
-			return r.Hash().String(), nil
-		}
-	}
-	for _, r := range refs {
-		if r.Name() == plumbing.HEAD && r.Type() == plumbing.HashReference {
-			return r.Hash().String(), nil
-		}
-	}
-	return "", fmt.Errorf("ref %q not found in remote", refName)
-}
-
-// remoteRefName converts the parsed locator into a remote ref name. Empty
-// means "HEAD/default branch".
-func remoteRefName(c *vcslocator.Components) string {
-	switch {
-	case c.Branch != "":
-		return "refs/heads/" + c.Branch
-	case c.Tag != "":
-		return "refs/tags/" + c.Tag
-	default:
-		return ""
-	}
 }
 
 // buildLocatorAt rewrites a locator to point at a specific commit while
