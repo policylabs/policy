@@ -39,6 +39,10 @@ message Result {
     // compliance summarizes the framework controls the policy is bound to
     // and the status each one ended in (see FrameworkSummary).
     repeated FrameworkSummary compliance = 10;
+
+    // error captures what failed the policy as a whole, when it is not the
+    // doing of one tenet. The errors of the tenets are in eval_results.
+    Error error = 11;
 }
 
 // ChainedSubject is a resource descitor synthesized by analyzing the source
@@ -180,13 +184,20 @@ message ResultGroup {
     // the contextual information has the computed values, not the definitions.
     ResultSetCommon common = 10;
 
-    // Error contains the reason that caused the group evaluationto fail
-    string Error = 11;
+    // The error of a group was a string named Error. It is now the error
+    // message below, as in the other results. Results written before the
+    // change are read with UpgradeLegacyResultJSON.
+    reserved 11;
+    reserved "Error";
 
     // compliance summarizes the framework controls exercised by the group,
     // its blocks and their policies, and the status each one ended in (see
     // FrameworkSummary).
     repeated FrameworkSummary compliance = 12;
+
+    // error captures what failed the group: the blocks that did not hold
+    // and, in its guidance, what to do about them.
+    Error error = 13;
 }
 
 // BlockEvalResult groups the evaluation results of a group
