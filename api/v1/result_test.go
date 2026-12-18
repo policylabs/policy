@@ -50,7 +50,7 @@ func TestResultSetJSONRoundTrip(t *testing.T) {
 						},
 					},
 				},
-				Error: "Evaluation failed by blocks [#0]",
+				Error: &Error{Message: "Evaluation failed by blocks [#0]"},
 			},
 		},
 	}
@@ -76,7 +76,7 @@ func TestResultSetJSONRoundTrip(t *testing.T) {
 	require.Equal(t, start.AsTime(), parsed.GetGroups()[0].GetDateStart().AsTime())
 	require.Equal(t, end.AsTime(), parsed.GetGroups()[0].GetDateEnd().AsTime())
 	require.Equal(t, "OSPS-AC-01", parsed.GetGroups()[0].GetGroup().GetId())
-	require.Equal(t, "Evaluation failed by blocks [#0]", parsed.GetGroups()[0].GetError())
+	require.Equal(t, "Evaluation failed by blocks [#0]", parsed.GetGroups()[0].GetError().GetMessage())
 	require.Equal(t, end.AsTime(), parsed.GetResults()[0].GetEvalResults()[0].GetDate().AsTime())
 }
 
@@ -133,4 +133,89 @@ func TestEvalResultMissingAttestations(t *testing.T) {
 			require.Equal(t, tc.expect, tc.result.MissingAttestations())
 		})
 	}
+}
+
+// The results have their errors in the same field, of the same type: a
+// group as a policy, a block or a set.
+func TestResultErrorsAreEven(t *testing.T) {
+	t.Parallel()
+
+	e := &Error{Message: "it failed", Guidance: "fix it"}
+	for name, msg := range map[string]interface{ GetError() *Error }{
+		"set":    &ResultSet{Error: e},
+		"group":  &ResultGroup{Error: e},
+		"policy": &Result{Error: e},
+		"block":  &BlockEvalResult{Error: e},
+		"tenet":  &EvalResult{Error: e},
+	} {
+		data, err := json.Marshal(msg)
+		require.NoError(t, err, name)
+		require.Contains(t, string(data), `"error":{"message":"it failed","guidance":"fix it"}`, name)
+		require.Equal(t, "fix it", msg.GetError().GetGuidance(), name)
+	}
+}
+
+func TestUpgradeLegacyResultJSON(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		data string
+		// want is the upgraded JSON, empty when the data comes back as given.
+		want string
+	}{
+		{
+			name: "group",
+			data: `{"status":"FAIL","Error":"Evaluation failed by blocks [#0]"}`,
+			want: `{"status":"FAIL","error":{"message":"Evaluation failed by blocks [#0]"}}`,
+		},
+		{
+			name: "groups-of-a-set",
+			data: `{"status":"FAIL","groups":[{"status":"PASS"},{"status":"FAIL","Error":"it failed"}]}`,
+			want: `{"status":"FAIL","groups":[{"status":"PASS"},{"status":"FAIL","error":{"message":"it failed"}}]}`,
+		},
+		{
+			name: "empty-legacy-error-is-dropped",
+			data: `{"status":"PASS","Error":""}`,
+			want: `{"status":"PASS"}`,
+		},
+		{
+			name: "current-error-is-kept",
+			data: `{"status":"FAIL","Error":"old","error":{"message":"new"}}`,
+			want: `{"status":"FAIL","error":{"message":"new"}}`,
+		},
+		{
+			name: "current-results-are-untouched",
+			data: `{"status":"FAIL", "error": {"message":"it failed"}}`,
+		},
+		{
+			// The word in a value is not the field.
+			name: "the-key-in-a-value-is-untouched",
+			data: `{"status":"FAIL", "error": {"message":"no \"Error\" here"}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := UpgradeLegacyResultJSON([]byte(tc.data))
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.Equal(t, tc.data, string(got), "returned as given")
+				return
+			}
+			require.JSONEq(t, tc.want, string(got))
+		})
+	}
+
+	// What is upgraded parses, the legacy form does not.
+	legacy := []byte(`{"status":"FAIL","groups":[{"status":"FAIL","Error":"it failed"}]}`)
+	require.Error(t, protojson.Unmarshal(legacy, &ResultSet{}))
+
+	upgraded, err := UpgradeLegacyResultJSON(legacy)
+	require.NoError(t, err)
+	set := &ResultSet{}
+	require.NoError(t, protojson.Unmarshal(upgraded, set))
+	require.Equal(t, "it failed", set.GetGroups()[0].GetError().GetMessage())
+
+	_, err = UpgradeLegacyResultJSON([]byte(`{"Error": `))
+	require.Error(t, err)
 }
