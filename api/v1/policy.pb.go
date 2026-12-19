@@ -554,12 +554,22 @@ func (x *PolicyRef) GetLocation() *v1.ResourceDescriptor {
 	return nil
 }
 
+// ChainLink is a step of a subject chain: it goes from the subject at hand
+// to another one, read from a source.
 type ChainLink struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Source:
 	//
 	//	*ChainLink_Predicate
-	Source        isChainLink_Source `protobuf_oneof:"source"`
+	Source isChainLink_Source `protobuf_oneof:"source"`
+	// alternatives are other sources to follow the link from, tried in
+	// order when the source of the link has nothing to read: the same fact
+	// can be read from more than one kind of attestation, each with its
+	// own selector. They all have to lead to the same subject.
+	//
+	// An alternative is only tried for lack of attestations. When one is
+	// found and its signature or its signers are not good, the link fails.
+	Alternatives  []*ChainSource `protobuf:"bytes,3,rep,name=alternatives,proto3" json:"alternatives,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -610,6 +620,13 @@ func (x *ChainLink) GetPredicate() *ChainedPredicate {
 	return nil
 }
 
+func (x *ChainLink) GetAlternatives() []*ChainSource {
+	if x != nil {
+		return x.Alternatives
+	}
+	return nil
+}
+
 type isChainLink_Source interface {
 	isChainLink_Source()
 }
@@ -619,6 +636,74 @@ type ChainLink_Predicate struct {
 }
 
 func (*ChainLink_Predicate) isChainLink_Source() {}
+
+// ChainSource is where a chain link reads its next subject from: one of the
+// sources a link itself can have.
+type ChainSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*ChainSource_Predicate
+	Source        isChainSource_Source `protobuf_oneof:"source"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChainSource) Reset() {
+	*x = ChainSource{}
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChainSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChainSource) ProtoMessage() {}
+
+func (x *ChainSource) ProtoReflect() protoreflect.Message {
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChainSource.ProtoReflect.Descriptor instead.
+func (*ChainSource) Descriptor() ([]byte, []int) {
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ChainSource) GetSource() isChainSource_Source {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *ChainSource) GetPredicate() *ChainedPredicate {
+	if x != nil {
+		if x, ok := x.Source.(*ChainSource_Predicate); ok {
+			return x.Predicate
+		}
+	}
+	return nil
+}
+
+type isChainSource_Source interface {
+	isChainSource_Source()
+}
+
+type ChainSource_Predicate struct {
+	Predicate *ChainedPredicate `protobuf:"bytes,1,opt,name=predicate,proto3,oneof"` // ChainedOutput output = 2;
+}
+
+func (*ChainSource_Predicate) isChainSource_Source() {}
 
 // Meta contains information about the policy itself
 type Meta struct {
@@ -649,7 +734,7 @@ type Meta struct {
 
 func (x *Meta) Reset() {
 	*x = Meta{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[7]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +746,7 @@ func (x *Meta) String() string {
 func (*Meta) ProtoMessage() {}
 
 func (x *Meta) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[7]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +759,7 @@ func (x *Meta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Meta.ProtoReflect.Descriptor instead.
 func (*Meta) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{7}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Meta) GetRuntime() string {
@@ -762,7 +847,7 @@ type ChangeLog struct {
 
 func (x *ChangeLog) Reset() {
 	*x = ChangeLog{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[8]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -774,7 +859,7 @@ func (x *ChangeLog) String() string {
 func (*ChangeLog) ProtoMessage() {}
 
 func (x *ChangeLog) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[8]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -787,7 +872,7 @@ func (x *ChangeLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeLog.ProtoReflect.Descriptor instead.
 func (*ChangeLog) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{8}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ChangeLog) GetMessage() string {
@@ -830,7 +915,7 @@ type Control struct {
 
 func (x *Control) Reset() {
 	*x = Control{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[9]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -842,7 +927,7 @@ func (x *Control) String() string {
 func (*Control) ProtoMessage() {}
 
 func (x *Control) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[9]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -855,7 +940,7 @@ func (x *Control) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Control.ProtoReflect.Descriptor instead.
 func (*Control) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{9}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Control) GetId() string {
@@ -920,7 +1005,7 @@ type When struct {
 
 func (x *When) Reset() {
 	*x = When{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[10]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1017,7 @@ func (x *When) String() string {
 func (*When) ProtoMessage() {}
 
 func (x *When) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[10]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1030,7 @@ func (x *When) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use When.ProtoReflect.Descriptor instead.
 func (*When) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{10}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *When) GetExpression() string {
@@ -992,7 +1077,7 @@ type ContextVal struct {
 
 func (x *ContextVal) Reset() {
 	*x = ContextVal{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[11]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1004,7 +1089,7 @@ func (x *ContextVal) String() string {
 func (*ContextVal) ProtoMessage() {}
 
 func (x *ContextVal) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[11]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1017,7 +1102,7 @@ func (x *ContextVal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextVal.ProtoReflect.Descriptor instead.
 func (*ContextVal) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{11}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ContextVal) GetType() string {
@@ -1084,7 +1169,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[12]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1181,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[12]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1194,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{12}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Error) GetMessage() string {
@@ -1142,7 +1227,7 @@ type Transformer struct {
 
 func (x *Transformer) Reset() {
 	*x = Transformer{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[13]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1239,7 @@ func (x *Transformer) String() string {
 func (*Transformer) ProtoMessage() {}
 
 func (x *Transformer) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[13]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1252,7 @@ func (x *Transformer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Transformer.ProtoReflect.Descriptor instead.
 func (*Transformer) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{13}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Transformer) GetId() string {
@@ -1194,7 +1279,7 @@ type PredicateSpec struct {
 
 func (x *PredicateSpec) Reset() {
 	*x = PredicateSpec{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[14]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1206,7 +1291,7 @@ func (x *PredicateSpec) String() string {
 func (*PredicateSpec) ProtoMessage() {}
 
 func (x *PredicateSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[14]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1219,7 +1304,7 @@ func (x *PredicateSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredicateSpec.ProtoReflect.Descriptor instead.
 func (*PredicateSpec) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{14}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PredicateSpec) GetTypes() []string {
@@ -1254,7 +1339,7 @@ type Tenet struct {
 
 func (x *Tenet) Reset() {
 	*x = Tenet{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[15]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1266,7 +1351,7 @@ func (x *Tenet) String() string {
 func (*Tenet) ProtoMessage() {}
 
 func (x *Tenet) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[15]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1279,7 +1364,7 @@ func (x *Tenet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tenet.ProtoReflect.Descriptor instead.
 func (*Tenet) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{15}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Tenet) GetId() string {
@@ -1348,7 +1433,7 @@ type ChainedOutput struct {
 
 func (x *ChainedOutput) Reset() {
 	*x = ChainedOutput{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[16]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1360,7 +1445,7 @@ func (x *ChainedOutput) String() string {
 func (*ChainedOutput) ProtoMessage() {}
 
 func (x *ChainedOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[16]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1458,7 @@ func (x *ChainedOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChainedOutput.ProtoReflect.Descriptor instead.
 func (*ChainedOutput) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{16}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ChainedOutput) GetPolicy() string {
@@ -1409,7 +1494,7 @@ type ChainedPredicate struct {
 
 func (x *ChainedPredicate) Reset() {
 	*x = ChainedPredicate{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[17]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1421,7 +1506,7 @@ func (x *ChainedPredicate) String() string {
 func (*ChainedPredicate) ProtoMessage() {}
 
 func (x *ChainedPredicate) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[17]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1434,7 +1519,7 @@ func (x *ChainedPredicate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChainedPredicate.ProtoReflect.Descriptor instead.
 func (*ChainedPredicate) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{17}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ChainedPredicate) GetType() string {
@@ -1474,7 +1559,7 @@ type Assessment struct {
 
 func (x *Assessment) Reset() {
 	*x = Assessment{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[18]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1486,7 +1571,7 @@ func (x *Assessment) String() string {
 func (*Assessment) ProtoMessage() {}
 
 func (x *Assessment) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[18]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1499,7 +1584,7 @@ func (x *Assessment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assessment.ProtoReflect.Descriptor instead.
 func (*Assessment) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{18}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Assessment) GetMessage() string {
@@ -1519,7 +1604,7 @@ type Output struct {
 
 func (x *Output) Reset() {
 	*x = Output{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[19]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1531,7 +1616,7 @@ func (x *Output) String() string {
 func (*Output) ProtoMessage() {}
 
 func (x *Output) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[19]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1544,7 +1629,7 @@ func (x *Output) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Output.ProtoReflect.Descriptor instead.
 func (*Output) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{19}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Output) GetCode() string {
@@ -1584,7 +1669,7 @@ type PolicyGroup struct {
 
 func (x *PolicyGroup) Reset() {
 	*x = PolicyGroup{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[20]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1596,7 +1681,7 @@ func (x *PolicyGroup) String() string {
 func (*PolicyGroup) ProtoMessage() {}
 
 func (x *PolicyGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[20]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1609,7 +1694,7 @@ func (x *PolicyGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyGroup.ProtoReflect.Descriptor instead.
 func (*PolicyGroup) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{20}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PolicyGroup) GetId() string {
@@ -1672,7 +1757,7 @@ type PolicyBlock struct {
 
 func (x *PolicyBlock) Reset() {
 	*x = PolicyBlock{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[21]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1684,7 +1769,7 @@ func (x *PolicyBlock) String() string {
 func (*PolicyBlock) ProtoMessage() {}
 
 func (x *PolicyBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[21]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1697,7 +1782,7 @@ func (x *PolicyBlock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyBlock.ProtoReflect.Descriptor instead.
 func (*PolicyBlock) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{21}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PolicyBlock) GetId() string {
@@ -1757,7 +1842,7 @@ type PolicyGroupMeta struct {
 
 func (x *PolicyGroupMeta) Reset() {
 	*x = PolicyGroupMeta{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[22]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1769,7 +1854,7 @@ func (x *PolicyGroupMeta) String() string {
 func (*PolicyGroupMeta) ProtoMessage() {}
 
 func (x *PolicyGroupMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[22]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1782,7 +1867,7 @@ func (x *PolicyGroupMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyGroupMeta.ProtoReflect.Descriptor instead.
 func (*PolicyGroupMeta) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{22}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PolicyGroupMeta) GetDescription() string {
@@ -1872,7 +1957,7 @@ type PolicyBlockMeta struct {
 
 func (x *PolicyBlockMeta) Reset() {
 	*x = PolicyBlockMeta{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[23]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +1969,7 @@ func (x *PolicyBlockMeta) String() string {
 func (*PolicyBlockMeta) ProtoMessage() {}
 
 func (x *PolicyBlockMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[23]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +1982,7 @@ func (x *PolicyBlockMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyBlockMeta.ProtoReflect.Descriptor instead.
 func (*PolicyBlockMeta) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{23}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PolicyBlockMeta) GetDescription() string {
@@ -1945,7 +2030,7 @@ type PolicyGroupRef struct {
 
 func (x *PolicyGroupRef) Reset() {
 	*x = PolicyGroupRef{}
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[24]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1957,7 +2042,7 @@ func (x *PolicyGroupRef) String() string {
 func (*PolicyGroupRef) ProtoMessage() {}
 
 func (x *PolicyGroupRef) ProtoReflect() protoreflect.Message {
-	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[24]
+	mi := &file_carabiner_policy_v1_policy_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1970,7 +2055,7 @@ func (x *PolicyGroupRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyGroupRef.ProtoReflect.Descriptor instead.
 func (*PolicyGroupRef) Descriptor() ([]byte, []int) {
-	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{24}
+	return file_carabiner_policy_v1_policy_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PolicyGroupRef) GetId() string {
@@ -2069,8 +2154,12 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x129\n" +
 	"\bidentity\x18\x03 \x01(\v2\x1d.carabiner.signer.v1.IdentityR\bidentity\x12F\n" +
-	"\blocation\x18\x04 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\blocation\"\\\n" +
+	"\blocation\x18\x04 \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorR\blocation\"\xa2\x01\n" +
 	"\tChainLink\x12E\n" +
+	"\tpredicate\x18\x01 \x01(\v2%.carabiner.policy.v1.ChainedPredicateH\x00R\tpredicate\x12D\n" +
+	"\falternatives\x18\x03 \x03(\v2 .carabiner.policy.v1.ChainSourceR\falternativesB\b\n" +
+	"\x06source\"^\n" +
+	"\vChainSource\x12E\n" +
 	"\tpredicate\x18\x01 \x01(\v2%.carabiner.policy.v1.ChainedPredicateH\x00R\tpredicateB\b\n" +
 	"\x06source\"\xda\x03\n" +
 	"\x04Meta\x12\x18\n" +
@@ -2225,7 +2314,7 @@ func file_carabiner_policy_v1_policy_proto_rawDescGZIP() []byte {
 	return file_carabiner_policy_v1_policy_proto_rawDescData
 }
 
-var file_carabiner_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_carabiner_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_carabiner_policy_v1_policy_proto_goTypes = []any{
 	(*PolicySet)(nil),             // 0: carabiner.policy.v1.PolicySet
 	(*PolicySetMeta)(nil),         // 1: carabiner.policy.v1.PolicySetMeta
@@ -2234,96 +2323,99 @@ var file_carabiner_policy_v1_policy_proto_goTypes = []any{
 	(*Policy)(nil),                // 4: carabiner.policy.v1.Policy
 	(*PolicyRef)(nil),             // 5: carabiner.policy.v1.PolicyRef
 	(*ChainLink)(nil),             // 6: carabiner.policy.v1.ChainLink
-	(*Meta)(nil),                  // 7: carabiner.policy.v1.Meta
-	(*ChangeLog)(nil),             // 8: carabiner.policy.v1.ChangeLog
-	(*Control)(nil),               // 9: carabiner.policy.v1.Control
-	(*When)(nil),                  // 10: carabiner.policy.v1.When
-	(*ContextVal)(nil),            // 11: carabiner.policy.v1.ContextVal
-	(*Error)(nil),                 // 12: carabiner.policy.v1.Error
-	(*Transformer)(nil),           // 13: carabiner.policy.v1.Transformer
-	(*PredicateSpec)(nil),         // 14: carabiner.policy.v1.PredicateSpec
-	(*Tenet)(nil),                 // 15: carabiner.policy.v1.Tenet
-	(*ChainedOutput)(nil),         // 16: carabiner.policy.v1.ChainedOutput
-	(*ChainedPredicate)(nil),      // 17: carabiner.policy.v1.ChainedPredicate
-	(*Assessment)(nil),            // 18: carabiner.policy.v1.Assessment
-	(*Output)(nil),                // 19: carabiner.policy.v1.Output
-	(*PolicyGroup)(nil),           // 20: carabiner.policy.v1.PolicyGroup
-	(*PolicyBlock)(nil),           // 21: carabiner.policy.v1.PolicyBlock
-	(*PolicyGroupMeta)(nil),       // 22: carabiner.policy.v1.PolicyGroupMeta
-	(*PolicyBlockMeta)(nil),       // 23: carabiner.policy.v1.PolicyBlockMeta
-	(*PolicyGroupRef)(nil),        // 24: carabiner.policy.v1.PolicyGroupRef
-	nil,                           // 25: carabiner.policy.v1.PolicySetCommon.ContextEntry
-	nil,                           // 26: carabiner.policy.v1.Policy.ContextEntry
-	nil,                           // 27: carabiner.policy.v1.Tenet.OutputsEntry
-	(*timestamppb.Timestamp)(nil), // 28: google.protobuf.Timestamp
-	(*v1.ResourceDescriptor)(nil), // 29: in_toto_attestation.v1.ResourceDescriptor
-	(*v11.Identity)(nil),          // 30: carabiner.signer.v1.Identity
-	(*structpb.Value)(nil),        // 31: google.protobuf.Value
-	(*structpb.Struct)(nil),       // 32: google.protobuf.Struct
+	(*ChainSource)(nil),           // 7: carabiner.policy.v1.ChainSource
+	(*Meta)(nil),                  // 8: carabiner.policy.v1.Meta
+	(*ChangeLog)(nil),             // 9: carabiner.policy.v1.ChangeLog
+	(*Control)(nil),               // 10: carabiner.policy.v1.Control
+	(*When)(nil),                  // 11: carabiner.policy.v1.When
+	(*ContextVal)(nil),            // 12: carabiner.policy.v1.ContextVal
+	(*Error)(nil),                 // 13: carabiner.policy.v1.Error
+	(*Transformer)(nil),           // 14: carabiner.policy.v1.Transformer
+	(*PredicateSpec)(nil),         // 15: carabiner.policy.v1.PredicateSpec
+	(*Tenet)(nil),                 // 16: carabiner.policy.v1.Tenet
+	(*ChainedOutput)(nil),         // 17: carabiner.policy.v1.ChainedOutput
+	(*ChainedPredicate)(nil),      // 18: carabiner.policy.v1.ChainedPredicate
+	(*Assessment)(nil),            // 19: carabiner.policy.v1.Assessment
+	(*Output)(nil),                // 20: carabiner.policy.v1.Output
+	(*PolicyGroup)(nil),           // 21: carabiner.policy.v1.PolicyGroup
+	(*PolicyBlock)(nil),           // 22: carabiner.policy.v1.PolicyBlock
+	(*PolicyGroupMeta)(nil),       // 23: carabiner.policy.v1.PolicyGroupMeta
+	(*PolicyBlockMeta)(nil),       // 24: carabiner.policy.v1.PolicyBlockMeta
+	(*PolicyGroupRef)(nil),        // 25: carabiner.policy.v1.PolicyGroupRef
+	nil,                           // 26: carabiner.policy.v1.PolicySetCommon.ContextEntry
+	nil,                           // 27: carabiner.policy.v1.Policy.ContextEntry
+	nil,                           // 28: carabiner.policy.v1.Tenet.OutputsEntry
+	(*timestamppb.Timestamp)(nil), // 29: google.protobuf.Timestamp
+	(*v1.ResourceDescriptor)(nil), // 30: in_toto_attestation.v1.ResourceDescriptor
+	(*v11.Identity)(nil),          // 31: carabiner.signer.v1.Identity
+	(*structpb.Value)(nil),        // 32: google.protobuf.Value
+	(*structpb.Struct)(nil),       // 33: google.protobuf.Struct
 }
 var file_carabiner_policy_v1_policy_proto_depIdxs = []int32{
 	1,  // 0: carabiner.policy.v1.PolicySet.meta:type_name -> carabiner.policy.v1.PolicySetMeta
 	3,  // 1: carabiner.policy.v1.PolicySet.common:type_name -> carabiner.policy.v1.PolicySetCommon
 	4,  // 2: carabiner.policy.v1.PolicySet.policies:type_name -> carabiner.policy.v1.Policy
 	6,  // 3: carabiner.policy.v1.PolicySet.chain:type_name -> carabiner.policy.v1.ChainLink
-	20, // 4: carabiner.policy.v1.PolicySet.groups:type_name -> carabiner.policy.v1.PolicyGroup
-	28, // 5: carabiner.policy.v1.PolicySetMeta.expiration:type_name -> google.protobuf.Timestamp
+	21, // 4: carabiner.policy.v1.PolicySet.groups:type_name -> carabiner.policy.v1.PolicyGroup
+	29, // 5: carabiner.policy.v1.PolicySetMeta.expiration:type_name -> google.protobuf.Timestamp
 	2,  // 6: carabiner.policy.v1.PolicySetMeta.frameworks:type_name -> carabiner.policy.v1.FrameworkRef
-	29, // 7: carabiner.policy.v1.PolicySetMeta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	8,  // 8: carabiner.policy.v1.PolicySetMeta.changelog:type_name -> carabiner.policy.v1.ChangeLog
-	29, // 9: carabiner.policy.v1.FrameworkRef.definition:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	30, // 10: carabiner.policy.v1.PolicySetCommon.identities:type_name -> carabiner.signer.v1.Identity
+	30, // 7: carabiner.policy.v1.PolicySetMeta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	9,  // 8: carabiner.policy.v1.PolicySetMeta.changelog:type_name -> carabiner.policy.v1.ChangeLog
+	30, // 9: carabiner.policy.v1.FrameworkRef.definition:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	31, // 10: carabiner.policy.v1.PolicySetCommon.identities:type_name -> carabiner.signer.v1.Identity
 	5,  // 11: carabiner.policy.v1.PolicySetCommon.references:type_name -> carabiner.policy.v1.PolicyRef
-	25, // 12: carabiner.policy.v1.PolicySetCommon.context:type_name -> carabiner.policy.v1.PolicySetCommon.ContextEntry
+	26, // 12: carabiner.policy.v1.PolicySetCommon.context:type_name -> carabiner.policy.v1.PolicySetCommon.ContextEntry
 	5,  // 13: carabiner.policy.v1.Policy.source:type_name -> carabiner.policy.v1.PolicyRef
-	7,  // 14: carabiner.policy.v1.Policy.meta:type_name -> carabiner.policy.v1.Meta
-	26, // 15: carabiner.policy.v1.Policy.context:type_name -> carabiner.policy.v1.Policy.ContextEntry
+	8,  // 14: carabiner.policy.v1.Policy.meta:type_name -> carabiner.policy.v1.Meta
+	27, // 15: carabiner.policy.v1.Policy.context:type_name -> carabiner.policy.v1.Policy.ContextEntry
 	6,  // 16: carabiner.policy.v1.Policy.chain:type_name -> carabiner.policy.v1.ChainLink
-	30, // 17: carabiner.policy.v1.Policy.identities:type_name -> carabiner.signer.v1.Identity
-	14, // 18: carabiner.policy.v1.Policy.predicates:type_name -> carabiner.policy.v1.PredicateSpec
-	13, // 19: carabiner.policy.v1.Policy.transformers:type_name -> carabiner.policy.v1.Transformer
-	15, // 20: carabiner.policy.v1.Policy.tenets:type_name -> carabiner.policy.v1.Tenet
-	10, // 21: carabiner.policy.v1.Policy.when:type_name -> carabiner.policy.v1.When
-	30, // 22: carabiner.policy.v1.PolicyRef.identity:type_name -> carabiner.signer.v1.Identity
-	29, // 23: carabiner.policy.v1.PolicyRef.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	17, // 24: carabiner.policy.v1.ChainLink.predicate:type_name -> carabiner.policy.v1.ChainedPredicate
-	9,  // 25: carabiner.policy.v1.Meta.controls:type_name -> carabiner.policy.v1.Control
-	28, // 26: carabiner.policy.v1.Meta.expiration:type_name -> google.protobuf.Timestamp
-	29, // 27: carabiner.policy.v1.Meta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	8,  // 28: carabiner.policy.v1.Meta.changelog:type_name -> carabiner.policy.v1.ChangeLog
-	28, // 29: carabiner.policy.v1.ChangeLog.date:type_name -> google.protobuf.Timestamp
-	31, // 30: carabiner.policy.v1.ContextVal.value:type_name -> google.protobuf.Value
-	31, // 31: carabiner.policy.v1.ContextVal.default:type_name -> google.protobuf.Value
-	32, // 32: carabiner.policy.v1.Transformer.config:type_name -> google.protobuf.Struct
-	14, // 33: carabiner.policy.v1.Tenet.predicates:type_name -> carabiner.policy.v1.PredicateSpec
-	27, // 34: carabiner.policy.v1.Tenet.outputs:type_name -> carabiner.policy.v1.Tenet.OutputsEntry
-	12, // 35: carabiner.policy.v1.Tenet.error:type_name -> carabiner.policy.v1.Error
-	18, // 36: carabiner.policy.v1.Tenet.assessment:type_name -> carabiner.policy.v1.Assessment
-	30, // 37: carabiner.policy.v1.ChainedPredicate.identities:type_name -> carabiner.signer.v1.Identity
-	31, // 38: carabiner.policy.v1.Output.value:type_name -> google.protobuf.Value
-	22, // 39: carabiner.policy.v1.PolicyGroup.meta:type_name -> carabiner.policy.v1.PolicyGroupMeta
-	3,  // 40: carabiner.policy.v1.PolicyGroup.common:type_name -> carabiner.policy.v1.PolicySetCommon
-	24, // 41: carabiner.policy.v1.PolicyGroup.source:type_name -> carabiner.policy.v1.PolicyGroupRef
-	21, // 42: carabiner.policy.v1.PolicyGroup.blocks:type_name -> carabiner.policy.v1.PolicyBlock
-	6,  // 43: carabiner.policy.v1.PolicyGroup.chain:type_name -> carabiner.policy.v1.ChainLink
-	23, // 44: carabiner.policy.v1.PolicyBlock.meta:type_name -> carabiner.policy.v1.PolicyBlockMeta
-	4,  // 45: carabiner.policy.v1.PolicyBlock.policies:type_name -> carabiner.policy.v1.Policy
-	10, // 46: carabiner.policy.v1.PolicyBlock.when:type_name -> carabiner.policy.v1.When
-	9,  // 47: carabiner.policy.v1.PolicyGroupMeta.controls:type_name -> carabiner.policy.v1.Control
-	28, // 48: carabiner.policy.v1.PolicyGroupMeta.expiration:type_name -> google.protobuf.Timestamp
-	29, // 49: carabiner.policy.v1.PolicyGroupMeta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	8,  // 50: carabiner.policy.v1.PolicyGroupMeta.changelog:type_name -> carabiner.policy.v1.ChangeLog
-	9,  // 51: carabiner.policy.v1.PolicyBlockMeta.controls:type_name -> carabiner.policy.v1.Control
-	30, // 52: carabiner.policy.v1.PolicyGroupRef.identity:type_name -> carabiner.signer.v1.Identity
-	29, // 53: carabiner.policy.v1.PolicyGroupRef.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
-	11, // 54: carabiner.policy.v1.PolicySetCommon.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
-	11, // 55: carabiner.policy.v1.Policy.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
-	19, // 56: carabiner.policy.v1.Tenet.OutputsEntry.value:type_name -> carabiner.policy.v1.Output
-	57, // [57:57] is the sub-list for method output_type
-	57, // [57:57] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	31, // 17: carabiner.policy.v1.Policy.identities:type_name -> carabiner.signer.v1.Identity
+	15, // 18: carabiner.policy.v1.Policy.predicates:type_name -> carabiner.policy.v1.PredicateSpec
+	14, // 19: carabiner.policy.v1.Policy.transformers:type_name -> carabiner.policy.v1.Transformer
+	16, // 20: carabiner.policy.v1.Policy.tenets:type_name -> carabiner.policy.v1.Tenet
+	11, // 21: carabiner.policy.v1.Policy.when:type_name -> carabiner.policy.v1.When
+	31, // 22: carabiner.policy.v1.PolicyRef.identity:type_name -> carabiner.signer.v1.Identity
+	30, // 23: carabiner.policy.v1.PolicyRef.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	18, // 24: carabiner.policy.v1.ChainLink.predicate:type_name -> carabiner.policy.v1.ChainedPredicate
+	7,  // 25: carabiner.policy.v1.ChainLink.alternatives:type_name -> carabiner.policy.v1.ChainSource
+	18, // 26: carabiner.policy.v1.ChainSource.predicate:type_name -> carabiner.policy.v1.ChainedPredicate
+	10, // 27: carabiner.policy.v1.Meta.controls:type_name -> carabiner.policy.v1.Control
+	29, // 28: carabiner.policy.v1.Meta.expiration:type_name -> google.protobuf.Timestamp
+	30, // 29: carabiner.policy.v1.Meta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	9,  // 30: carabiner.policy.v1.Meta.changelog:type_name -> carabiner.policy.v1.ChangeLog
+	29, // 31: carabiner.policy.v1.ChangeLog.date:type_name -> google.protobuf.Timestamp
+	32, // 32: carabiner.policy.v1.ContextVal.value:type_name -> google.protobuf.Value
+	32, // 33: carabiner.policy.v1.ContextVal.default:type_name -> google.protobuf.Value
+	33, // 34: carabiner.policy.v1.Transformer.config:type_name -> google.protobuf.Struct
+	15, // 35: carabiner.policy.v1.Tenet.predicates:type_name -> carabiner.policy.v1.PredicateSpec
+	28, // 36: carabiner.policy.v1.Tenet.outputs:type_name -> carabiner.policy.v1.Tenet.OutputsEntry
+	13, // 37: carabiner.policy.v1.Tenet.error:type_name -> carabiner.policy.v1.Error
+	19, // 38: carabiner.policy.v1.Tenet.assessment:type_name -> carabiner.policy.v1.Assessment
+	31, // 39: carabiner.policy.v1.ChainedPredicate.identities:type_name -> carabiner.signer.v1.Identity
+	32, // 40: carabiner.policy.v1.Output.value:type_name -> google.protobuf.Value
+	23, // 41: carabiner.policy.v1.PolicyGroup.meta:type_name -> carabiner.policy.v1.PolicyGroupMeta
+	3,  // 42: carabiner.policy.v1.PolicyGroup.common:type_name -> carabiner.policy.v1.PolicySetCommon
+	25, // 43: carabiner.policy.v1.PolicyGroup.source:type_name -> carabiner.policy.v1.PolicyGroupRef
+	22, // 44: carabiner.policy.v1.PolicyGroup.blocks:type_name -> carabiner.policy.v1.PolicyBlock
+	6,  // 45: carabiner.policy.v1.PolicyGroup.chain:type_name -> carabiner.policy.v1.ChainLink
+	24, // 46: carabiner.policy.v1.PolicyBlock.meta:type_name -> carabiner.policy.v1.PolicyBlockMeta
+	4,  // 47: carabiner.policy.v1.PolicyBlock.policies:type_name -> carabiner.policy.v1.Policy
+	11, // 48: carabiner.policy.v1.PolicyBlock.when:type_name -> carabiner.policy.v1.When
+	10, // 49: carabiner.policy.v1.PolicyGroupMeta.controls:type_name -> carabiner.policy.v1.Control
+	29, // 50: carabiner.policy.v1.PolicyGroupMeta.expiration:type_name -> google.protobuf.Timestamp
+	30, // 51: carabiner.policy.v1.PolicyGroupMeta.origin:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	9,  // 52: carabiner.policy.v1.PolicyGroupMeta.changelog:type_name -> carabiner.policy.v1.ChangeLog
+	10, // 53: carabiner.policy.v1.PolicyBlockMeta.controls:type_name -> carabiner.policy.v1.Control
+	31, // 54: carabiner.policy.v1.PolicyGroupRef.identity:type_name -> carabiner.signer.v1.Identity
+	30, // 55: carabiner.policy.v1.PolicyGroupRef.location:type_name -> in_toto_attestation.v1.ResourceDescriptor
+	12, // 56: carabiner.policy.v1.PolicySetCommon.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
+	12, // 57: carabiner.policy.v1.Policy.ContextEntry.value:type_name -> carabiner.policy.v1.ContextVal
+	20, // 58: carabiner.policy.v1.Tenet.OutputsEntry.value:type_name -> carabiner.policy.v1.Output
+	59, // [59:59] is the sub-list for method output_type
+	59, // [59:59] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_carabiner_policy_v1_policy_proto_init() }
@@ -2335,18 +2427,21 @@ func file_carabiner_policy_v1_policy_proto_init() {
 	file_carabiner_policy_v1_policy_proto_msgTypes[6].OneofWrappers = []any{
 		(*ChainLink_Predicate)(nil),
 	}
-	file_carabiner_policy_v1_policy_proto_msgTypes[7].OneofWrappers = []any{}
+	file_carabiner_policy_v1_policy_proto_msgTypes[7].OneofWrappers = []any{
+		(*ChainSource_Predicate)(nil),
+	}
 	file_carabiner_policy_v1_policy_proto_msgTypes[8].OneofWrappers = []any{}
-	file_carabiner_policy_v1_policy_proto_msgTypes[11].OneofWrappers = []any{}
-	file_carabiner_policy_v1_policy_proto_msgTypes[13].OneofWrappers = []any{}
-	file_carabiner_policy_v1_policy_proto_msgTypes[22].OneofWrappers = []any{}
+	file_carabiner_policy_v1_policy_proto_msgTypes[9].OneofWrappers = []any{}
+	file_carabiner_policy_v1_policy_proto_msgTypes[12].OneofWrappers = []any{}
+	file_carabiner_policy_v1_policy_proto_msgTypes[14].OneofWrappers = []any{}
+	file_carabiner_policy_v1_policy_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_carabiner_policy_v1_policy_proto_rawDesc), len(file_carabiner_policy_v1_policy_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   28,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

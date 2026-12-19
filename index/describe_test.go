@@ -72,3 +72,32 @@ func TestDescribe(t *testing.T) {
 		require.ErrorIs(t, err, ErrNoMaterial)
 	})
 }
+
+// The types the alternatives of a chain link read are chain types too:
+// any of them is evidence the material can start from.
+func TestDescribeChainAlternatives(t *testing.T) {
+	t.Parallel()
+	dir := writeCollection(t, map[string]string{
+		"chained.json": `{
+			"id": "chained",
+			"chain": [{
+				"predicate": {"type": "https://example.com/provenance/v1", "selector": "predicate.data.repo"},
+				"alternatives": [
+					{"predicate": {"type": "https://spdx.dev/Document", "selector": "predicate.data.name"}},
+					{"predicate": {"type": "https://example.com/provenance/v1", "selector": "predicate.data.other"}}
+				]
+			}],
+			"tenets": [{"code": "true", "predicates": {"types": ["https://example.com/settings"]}}]
+		}`,
+	})
+	set, pcy, grp, ver, err := policy.NewCompiler().CompileVerifyFile(filepath.Join(dir, "chained.json"))
+	require.NoError(t, err)
+	require.Len(t, pcy.GetChain()[0].GetAlternatives(), 2)
+	require.Equal(t, "predicate.data.name", pcy.GetChain()[0].GetAlternatives()[0].GetPredicate().GetSelector())
+
+	entry, err := Describe(set, pcy, grp, ver)
+	require.NoError(t, err)
+	require.Equal(
+		t, []string{"https://example.com/provenance/v1", "https://spdx.dev/Document"}, entry.GetChainTypes(),
+	)
+}
