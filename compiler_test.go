@@ -381,3 +381,55 @@ func TestCompileSelfReferenceUnresolved(t *testing.T) {
 		require.ErrorContains(t, err, `".."`)
 	})
 }
+
+// A reference cannot lower the version of AMPEL the policy it points to
+// needs: the later of the two versions stands in the compiled policy, and
+// the set needs it too.
+func TestCompilerKeepsTheLaterMinAmpelVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		remote string
+		local  string
+		want   string
+	}{
+		{"only-the-remote-asks", "v1.7.0", "", "v1.7.0"},
+		{"only-the-reference-asks", "", "v1.6.0", "v1.6.0"},
+		{"the-reference-asks-for-less", "v1.7.0", "v1.6.0", "v1.7.0"},
+		{"the-reference-asks-for-more", "v1.6.0", "v1.8.0", "v1.8.0"},
+		{"neither-asks", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			remotePolicyJSON := []byte(`{
+				"id": "remote-policy",
+				"meta": {"minAmpelVersion": "` + tc.remote + `"},
+				"tenets": [{"id": "tenet1", "code": "true"}]
+			}`)
+			policySetJSON := []byte(`{
+				"id": "test-set",
+				"policies": [{
+					"meta": {"minAmpelVersion": "` + tc.local + `"},
+					"source": {"location": {"uri": "https://example.com/remote-policy.json"}}
+				}]
+			}`)
+
+			policySet, _, err := NewParser().ParseVerifyPolicySet(policySetJSON)
+			require.NoError(t, err)
+
+			store := newRefStore()
+			ref := policySet.Policies[0].Source
+			ref.Location.Content = remotePolicyJSON
+			_, _, _, err = store.StoreReferenceWithReturn(ref)
+			require.NoError(t, err)
+
+			compiler := &Compiler{Options: defaultCompilerOpts, Store: store, impl: &defaultCompilerImpl{}}
+			compiledSet, err := compiler.CompileSet(policySet)
+			require.NoError(t, err)
+			require.Len(t, compiledSet.Policies, 1)
+			require.Equal(t, tc.want, compiledSet.Policies[0].GetMeta().GetMinAmpelVersion())
+			require.Equal(t, tc.want, compiledSet.RequiredAmpelVersion())
+		})
+	}
+}
