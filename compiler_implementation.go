@@ -499,6 +499,11 @@ func (dci *defaultCompilerImpl) assemblePolicy(opts *CompilerOptions, recurse in
 		if p.Meta.Enforce != "" {
 			assembledPolicy.Meta.Enforce = p.Meta.Enforce
 		}
+		// What the remote policy needs of AMPEL cannot be lowered by
+		// what references it: the later version of the two stands.
+		assembledPolicy.Meta.MinAmpelVersion = api.LaterVersion(
+			assembledPolicy.Meta.MinAmpelVersion, p.Meta.MinAmpelVersion,
+		)
 		if p.Meta.Expiration != nil {
 			assembledPolicy.Meta.Expiration = p.Meta.Expiration
 		}
@@ -583,6 +588,11 @@ func (dci *defaultCompilerImpl) assemblePolicyGroup(opts *CompilerOptions, grp *
 		if assembledGroup.GetMeta().GetAssertMode() == "" {
 			assembledGroup.GetMeta().AssertMode = remotePolicyGroup.GetMeta().GetAssertMode()
 		}
+		// As with a policy, the later of the versions of AMPEL the two ask
+		// for stands.
+		assembledGroup.GetMeta().MinAmpelVersion = api.LaterVersion(
+			assembledGroup.GetMeta().GetMinAmpelVersion(), remotePolicyGroup.GetMeta().GetMinAmpelVersion(),
+		)
 		// optional google.protobuf.Timestamp expiration = 5; <<< Expiration is not inherited
 		// optional in_toto_attestation.v1.ResourceDescriptor origin = 6; <<< From pulled data
 
