@@ -22,9 +22,15 @@ func TestMinAmpelVersionIsASemanticVersion(t *testing.T) {
 		{"v1.6.0", true},
 		{"v1.6.1-0.20261218211952-512633326f8c", true},
 		{"v2.0.0-rc.1", true},
+		// A version cut short stands for its first release
+		{"v1.6", true},
+		{"v1", true},
 		{"1.6.0", false},
-		{"v1.6", false},
-		{"v1", false},
+		{"1.6", false},
+		{"v1.", false},
+		{"v1.6.", false},
+		// Only a whole version has a prerelease
+		{"v1.6-rc.1", false},
 		{"latest", false},
 		{">=v1.6.0", false},
 		{"v1.6.0+build", false},
@@ -57,6 +63,12 @@ func TestLaterVersion(t *testing.T) {
 		{"v1.6.0", "v1.7.0", "v1.7.0"},
 		{"v1.10.0", "v1.9.0", "v1.10.0"},
 		{"v1.6.0", "v1.6.0", "v1.6.0"},
+		// A version cut short is its first release
+		{"v1.6", "v1.5.9", "v1.6"},
+		{"v1.6", "v1.6.1", "v1.6.1"},
+		{"v1.6", "v1.6.0", "v1.6"},
+		{"v1.6.0", "v1.6", "v1.6.0"},
+		{"v2", "v1.9.0", "v2"},
 		// A prerelease comes before its release
 		{"v1.6.0-rc.1", "v1.6.0", "v1.6.0"},
 		// What is not a version asks for nothing
@@ -96,5 +108,8 @@ func TestRequiredAmpelVersion(t *testing.T) {
 
 	set.Groups = nil
 	require.Equal(t, "v1.6.2", set.RequiredAmpelVersion())
+
+	// A version cut short is told as it was written
+	require.Equal(t, "v1.6", policy("v1.6").RequiredAmpelVersion())
 	require.Empty(t, (&PolicySet{}).RequiredAmpelVersion())
 }

@@ -69,10 +69,10 @@ message PolicySetMeta {
 
     // min_ampel_version is the oldest version of AMPEL that can evaluate
     // the policy set: the first to have everything it uses. A semantic version
-    // with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+    // with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
     // version later than its own, and versions before 1.6.0 do not know
     // the field. Empty when any version will do.
-    string min_ampel_version = 10 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$"];
+    string min_ampel_version = 10 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$"];
 }
 
 // FrameworkRef is a reference to a security framework. The reference binds
@@ -167,10 +167,10 @@ message Meta {
 
     // min_ampel_version is the oldest version of AMPEL that can evaluate
     // the policy: the first to have everything it uses. A semantic version
-    // with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+    // with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
     // version later than its own, and versions before 1.6.0 do not know
     // the field. Empty when any version will do.
-    string min_ampel_version = 11 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$"];
+    string min_ampel_version = 11 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$"];
 }
 
 // ChangeLog records a change in the policy or policyset code.
@@ -397,10 +397,10 @@ message PolicyGroupMeta {
 
     // min_ampel_version is the oldest version of AMPEL that can evaluate
     // the group: the first to have everything it uses. A semantic version
-    // with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+    // with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
     // version later than its own, and versions before 1.6.0 do not know
     // the field. Empty when any version will do.
-    string min_ampel_version = 11 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$"];
+    string min_ampel_version = 11 [(buf.validate.field).string.pattern = "^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$"];
 }
 
 // PolicyBlockMeta defines the metadata definition of a policy block

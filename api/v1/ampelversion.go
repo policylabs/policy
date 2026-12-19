@@ -6,7 +6,9 @@ package v1
 import "golang.org/x/mod/semver"
 
 // LaterVersion returns the later of two semantic versions written with
-// their v, as the min_ampel_version of the metadata is. An empty version
+// their v, as the min_ampel_version of the metadata is. A version can be
+// cut short: v1.6 is v1.6.0, and of two that are the same version the
+// first is returned as it was written. An empty version
 // asks for nothing, so the other one is returned. One that is not a
 // semantic version loses to one that is: validation is what rejects it.
 func LaterVersion(a, b string) string {

@@ -148,7 +148,7 @@ type PolicySetMeta struct {
 	Name string `protobuf:"bytes,9,opt,name=name,proto3" json:"name,omitempty"`
 	// min_ampel_version is the oldest version of AMPEL that can evaluate
 	// the policy set: the first to have everything it uses. A semantic version
-	// with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+	// with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
 	// version later than its own, and versions before 1.6.0 do not know
 	// the field. Empty when any version will do.
 	MinAmpelVersion string `protobuf:"bytes,10,opt,name=min_ampel_version,json=minAmpelVersion,proto3" json:"min_ampel_version,omitempty"`
@@ -743,7 +743,7 @@ type Meta struct {
 	Name string `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
 	// min_ampel_version is the oldest version of AMPEL that can evaluate
 	// the policy: the first to have everything it uses. A semantic version
-	// with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+	// with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
 	// version later than its own, and versions before 1.6.0 do not know
 	// the field. Empty when any version will do.
 	MinAmpelVersion string `protobuf:"bytes,11,opt,name=min_ampel_version,json=minAmpelVersion,proto3" json:"min_ampel_version,omitempty"`
@@ -1864,7 +1864,7 @@ type PolicyGroupMeta struct {
 	Name string `protobuf:"bytes,10,opt,name=name,proto3" json:"name,omitempty"`
 	// min_ampel_version is the oldest version of AMPEL that can evaluate
 	// the group: the first to have everything it uses. A semantic version
-	// with its v, as v1.6.0. AMPEL refuses to evaluate what asks for a
+	// with its v, as v1.6.0, or the start of one: v1.6 is v1.6.0. AMPEL refuses to evaluate what asks for a
 	// version later than its own, and versions before 1.6.0 do not know
 	// the field. Empty when any version will do.
 	MinAmpelVersion string `protobuf:"bytes,11,opt,name=min_ampel_version,json=minAmpelVersion,proto3" json:"min_ampel_version,omitempty"`
@@ -2136,7 +2136,7 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\x06common\x18\x03 \x01(\v2$.carabiner.policy.v1.PolicySetCommonR\x06common\x127\n" +
 	"\bpolicies\x18\x04 \x03(\v2\x1b.carabiner.policy.v1.PolicyR\bpolicies\x124\n" +
 	"\x05chain\x18\x05 \x03(\v2\x1e.carabiner.policy.v1.ChainLinkR\x05chain\x128\n" +
-	"\x06groups\x18\x06 \x03(\v2 .carabiner.policy.v1.PolicyGroupR\x06groups\"\xb5\x04\n" +
+	"\x06groups\x18\x06 \x03(\v2 .carabiner.policy.v1.PolicyGroupR\x06groups\"\xbc\x04\n" +
 	"\rPolicySetMeta\x12\x18\n" +
 	"\aruntime\x18\x01 \x01(\tR\aruntime\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12:\n" +
@@ -2151,9 +2151,9 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\x06origin\x18\a \x01(\v2*.in_toto_attestation.v1.ResourceDescriptorH\x00R\x06origin\x88\x01\x01\x12<\n" +
 	"\tchangelog\x18\b \x03(\v2\x1e.carabiner.policy.v1.ChangeLogR\tchangelog\x12%\n" +
 	"\x04name\x18\t \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[^\\n\\r]*$R\x04name\x12|\n" +
+	"^[^\\n\\r]*$R\x04name\x12\x82\x01\n" +
 	"\x11min_ampel_version\x18\n" +
-	" \x01(\tBP\xbaHMrK2I^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$R\x0fminAmpelVersionB\t\n" +
+	" \x01(\tBV\xbaHSrQ2O^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$R\x0fminAmpelVersionB\t\n" +
 	"\a_origin\"~\n" +
 	"\fFrameworkRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2202,7 +2202,7 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\x06source\"^\n" +
 	"\vChainSource\x12E\n" +
 	"\tpredicate\x18\x01 \x01(\v2%.carabiner.policy.v1.ChainedPredicateH\x00R\tpredicateB\b\n" +
-	"\x06source\"\xd8\x04\n" +
+	"\x06source\"\xdf\x04\n" +
 	"\x04Meta\x12\x18\n" +
 	"\aruntime\x18\x01 \x01(\tR\aruntime\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1f\n" +
@@ -2218,8 +2218,8 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\tchangelog\x18\t \x03(\v2\x1e.carabiner.policy.v1.ChangeLogR\tchangelog\x12%\n" +
 	"\x04name\x18\n" +
 	" \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[^\\n\\r]*$R\x04name\x12|\n" +
-	"\x11min_ampel_version\x18\v \x01(\tBP\xbaHMrK2I^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$R\x0fminAmpelVersionB\r\n" +
+	"^[^\\n\\r]*$R\x04name\x12\x82\x01\n" +
+	"\x11min_ampel_version\x18\v \x01(\tBV\xbaHSrQ2O^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$R\x0fminAmpelVersionB\r\n" +
 	"\v_expirationB\t\n" +
 	"\a_origin\"\x8e\x01\n" +
 	"\tChangeLog\x12\x18\n" +
@@ -2312,7 +2312,7 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x128\n" +
 	"\x04meta\x18\x02 \x01(\v2$.carabiner.policy.v1.PolicyBlockMetaR\x04meta\x127\n" +
 	"\bpolicies\x18\x03 \x03(\v2\x1b.carabiner.policy.v1.PolicyR\bpolicies\x12-\n" +
-	"\x04when\x18\x04 \x01(\v2\x19.carabiner.policy.v1.WhenR\x04when\"\xe3\x04\n" +
+	"\x04when\x18\x04 \x01(\v2\x19.carabiner.policy.v1.WhenR\x04when\"\xea\x04\n" +
 	"\x0fPolicyGroupMeta\x12 \n" +
 	"\vdescription\x18\x01 \x01(\tR\vdescription\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x128\n" +
@@ -2328,8 +2328,8 @@ const file_carabiner_policy_v1_policy_proto_rawDesc = "" +
 	"assertMode\x12%\n" +
 	"\x04name\x18\n" +
 	" \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[^\\n\\r]*$R\x04name\x12|\n" +
-	"\x11min_ampel_version\x18\v \x01(\tBP\xbaHMrK2I^(v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?$R\x0fminAmpelVersionB\r\n" +
+	"^[^\\n\\r]*$R\x04name\x12\x82\x01\n" +
+	"\x11min_ampel_version\x18\v \x01(\tBV\xbaHSrQ2O^(v(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?)?)?)?$R\x0fminAmpelVersionB\r\n" +
 	"\v_expirationB\t\n" +
 	"\a_origin\"\xa8\x01\n" +
 	"\x0fPolicyBlockMeta\x12 \n" +
