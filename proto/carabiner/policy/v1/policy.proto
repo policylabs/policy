@@ -108,7 +108,27 @@ message PolicyRef {
     in_toto_attestation.v1.ResourceDescriptor location = 4;
 }
 
+// ChainLink is a step of a subject chain: it goes from the subject at hand
+// to another one, read from a source.
 message ChainLink {
+    oneof source {
+        ChainedPredicate predicate = 1;
+        // ChainedOutput output = 2;
+    };
+
+    // alternatives are other sources to follow the link from, tried in
+    // order when the source of the link has nothing to read: the same fact
+    // can be read from more than one kind of attestation, each with its
+    // own selector. They all have to lead to the same subject.
+    //
+    // An alternative is only tried for lack of attestations. When one is
+    // found and its signature or its signers are not good, the link fails.
+    repeated ChainSource alternatives = 3;
+}
+
+// ChainSource is where a chain link reads its next subject from: one of the
+// sources a link itself can have.
+message ChainSource {
     oneof source {
         ChainedPredicate predicate = 1;
         // ChainedOutput output = 2;

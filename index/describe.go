@@ -222,6 +222,12 @@ func (s *summary) addChain(chain []*api.ChainLink) {
 		if t := link.GetPredicate().GetType(); t != "" {
 			s.chainTypes[t] = struct{}{}
 		}
+		// The alternatives of a link read other types to the same end
+		for _, alt := range link.GetAlternatives() {
+			if t := alt.GetPredicate().GetType(); t != "" {
+				s.chainTypes[t] = struct{}{}
+			}
+		}
 	}
 }
 
