@@ -292,11 +292,20 @@ func (p *Parser) ParseVerifyPolicyOrSetOrGroup(data []byte, funcs ...options.Opt
 		// A we are unmarshaling both types, one of the errors will always be
 		// an unmarshal error because of the wrong format. Try to find the other
 		// as returning it informs the user better of what went wrong.
+		//
+		// When the three fail on a field they do not know, nothing says
+		// which kind the data was meant to be. If it says the AMPEL it
+		// needs, that is told with the error: it may be why.
+		unparseable := errors.New("unable to parse a policy, group or policySet from data")
+		var needs *MinVersionError
+		if errors.As(errSet, &needs) || errors.As(errPolicy, &needs) || errors.As(errGroup, &needs) {
+			unparseable = &MinVersionError{Version: needs.Version, Err: unparseable}
+		}
 		switch {
 		case strings.Contains(errSet.Error(), "unknown field") &&
 			strings.Contains(errPolicy.Error(), "unknown field") &&
 			strings.Contains(errGroup.Error(), "unknown field"):
-			return nil, nil, nil, nil, errors.New("unable to parse a policy, group or policySet from data")
+			return nil, nil, nil, nil, unparseable
 		case !strings.Contains(errSet.Error(), "unknown field"):
 			return nil, nil, nil, nil, errSet
 		case !strings.Contains(errPolicy.Error(), "unknown field"):
@@ -304,7 +313,7 @@ func (p *Parser) ParseVerifyPolicyOrSetOrGroup(data []byte, funcs ...options.Opt
 		case !strings.Contains(errGroup.Error(), "unknown field"):
 			return nil, nil, nil, nil, errGroup
 		default:
-			return nil, nil, nil, nil, errors.New("unable to parse a policy, group or policySet from data")
+			return nil, nil, nil, nil, unparseable
 		}
 	}
 	return set, pcy, grp, v, nil

@@ -217,7 +217,7 @@ func (dpi *defaultParserImplementationV1) ParsePolicySet(opts *options.ParseOpti
 		DiscardUnknown: false,
 	}.Unmarshal(policySetData, set)
 	if err != nil {
-		return nil, verification, fmt.Errorf("parsing policy set source: %w", err)
+		return nil, verification, withMinVersion(policySetData, fmt.Errorf("parsing policy set source: %w", err))
 	}
 
 	// Validate collection sizes
@@ -290,7 +290,7 @@ func (dpi *defaultParserImplementationV1) ParsePolicy(opts *options.ParseOptions
 	p := &v1.Policy{}
 	err = protojson.UnmarshalOptions{}.Unmarshal(policyData, p)
 	if err != nil {
-		return nil, verification, fmt.Errorf("parsing policy source: %w", err)
+		return nil, verification, withMinVersion(policyData, fmt.Errorf("parsing policy source: %w", err))
 	}
 
 	// Validate collection sizes
@@ -348,7 +348,7 @@ func (dpi *defaultParserImplementationV1) ParsePolicyGroup(opts *options.ParseOp
 	g := &v1.PolicyGroup{}
 	err = protojson.UnmarshalOptions{}.Unmarshal(policyGroupData, g)
 	if err != nil {
-		return nil, verification, fmt.Errorf("parsing group source: %w", err)
+		return nil, verification, withMinVersion(policyGroupData, fmt.Errorf("parsing group source: %w", err))
 	}
 
 	// Validate collection sizes
