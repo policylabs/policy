@@ -6,6 +6,7 @@ package index
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,6 +253,39 @@ func TestBuildCandidates(t *testing.T) {
 			expect: []string{"vex/present.json"},
 		},
 		{
+			// A directory with the marker is left out with what is
+			// under it, and nothing beside it is.
+			name: "noindex-directories",
+			files: map[string]string{
+				"vex/present.json":          vexPolicy,
+				"parts/.noindex":            "",
+				"parts/present.json":        vexPolicy,
+				"parts/deeper/present.json": vexPolicy,
+				"sbom/author.json":          sbomPolicy,
+				"sbom/parts/.noindex":       "not read\n",
+				"sbom/parts/present.json":   vexPolicy,
+			},
+			expect: []string{"sbom/author.json", "vex/present.json"},
+		},
+		{
+			// Nothing in them is read: what would fail the build does not.
+			name: "noindex-not-read",
+			files: map[string]string{
+				"vex/present.json":   vexPolicy,
+				"parts/.noindex":     "",
+				"parts/broken.hjson": `{ id: [`,
+			},
+			expect: []string{"vex/present.json"},
+		},
+		{
+			name: "noindex-at-the-root",
+			files: map[string]string{
+				".noindex":         "",
+				"vex/present.json": vexPolicy,
+			},
+			expect: []string{},
+		},
+		{
 			name: "other-files",
 			files: map[string]string{
 				"vex/present.json": vexPolicy,
@@ -350,4 +384,39 @@ func TestReferencePath(t *testing.T) {
 			require.Equal(t, tc.expect, referencePath(tc.uri, tc.repo))
 		})
 	}
+}
+
+// A set keeps the references to the materials it is made of when they are
+// not indexed: they name them still, and resolve to no entry.
+func TestBuildNoIndexReferences(t *testing.T) {
+	t.Parallel()
+	dir := writeCollection(t, map[string]string{
+		"sets/sbom.hjson":     sbomSet,
+		"sbom/.noindex":       "",
+		"sbom/author.hjson":   sbomPolicy,
+		"vex/present.hjson":   vexPolicy,
+		"vex/unrelated.hjson": strings.ReplaceAll(vexPolicy, "vex-present", "vex-unrelated"),
+	})
+	idx, err := NewBuilder(WithSource(Source(testLocator, testCommit))).Build(dir)
+	require.NoError(t, err)
+	require.Equal(t, []string{"sets/sbom.hjson", "vex/present.hjson", "vex/unrelated.hjson"}, entryPaths(idx))
+
+	paths := map[string]string{}
+	for _, ref := range entryAt(t, idx, "sets/sbom.hjson").GetUses() {
+		paths[ref.GetUri()] = ref.GetPath()
+	}
+	var unindexed, indexed int
+	for uri, path := range paths {
+		switch {
+		case strings.Contains(uri, "sbom/author"):
+			unindexed++
+			require.Empty(t, path, "a reference to a material left out names no entry")
+		case strings.Contains(uri, "vex/present"):
+			indexed++
+			require.Equal(t, "vex/present.hjson", path)
+		}
+	}
+	require.Equal(t, 1, unindexed, "the set still references the material: %v", paths)
+	require.Equal(t, 1, indexed, "%v", paths)
+	require.Equal(t, []string{"sets/sbom.hjson"}, entryAt(t, idx, "vex/present.hjson").GetUsedBy())
 }
