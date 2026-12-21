@@ -80,8 +80,12 @@ type Options struct {
 	// names.
 	Exclude []string
 
-	// Compiler compiles the materials. A single one is used for the whole
-	// build so that a reference shared by many materials is fetched once.
+	// Compiler compiles the materials: its options and its fetcher are
+	// those of the build. Its store is not. Every material is compiled
+	// with an empty one, as it would be on its own, since the materials
+	// of a collection may reference different materials under one ID:
+	// the versions of a policy two sets pin, or the one in the tree and
+	// its next version.
 	Compiler *policy.Compiler
 
 	// CompileOptions are passed on when parsing and compiling each
@@ -399,7 +403,7 @@ func (b *Builder) parseOptions() []options.OptFn {
 
 // buildEntry compiles a material and describes it in an index entry.
 func (b *Builder) buildEntry(dir string, m *material) (*api.IndexEntry, error) {
-	set, pcy, grp, ver, err := b.Options.Compiler.CompileVerifyFile(
+	set, pcy, grp, ver, err := b.Options.Compiler.WithEmptyStore().CompileVerifyFile(
 		filepath.Join(dir, filepath.FromSlash(m.path)), b.Options.CompileOptions...,
 	)
 	if err != nil {

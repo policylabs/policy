@@ -226,6 +226,21 @@ func (compiler *Compiler) resolveSelfReferences(
 	return &copts, nil
 }
 
+// WithEmptyStore returns a compiler like this one, with the same options
+// and the same fetcher, that has stored no reference yet.
+//
+// The store of a compiler is one namespace: it keeps what it fetched by its
+// ID, and refuses another material under an ID it has. That is what one
+// compilation needs, and what makes a compiler unfit to compile materials
+// that have nothing to do with one another, as those of a collection: two
+// of them may each reference its own material under the same ID. Each is
+// compiled with a store of its own.
+func (compiler *Compiler) WithEmptyStore() *Compiler {
+	fresh := *compiler
+	fresh.Store = newRefStore()
+	return &fresh
+}
+
 // fetcher returns the compiler's fetcher, the default when a Compiler was
 // built as a literal.
 func (compiler *Compiler) fetcher() *Fetcher {
