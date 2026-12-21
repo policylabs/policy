@@ -237,6 +237,7 @@ func TestBuildCandidates(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		files   map[string]string
+		only    []string
 		exclude []string
 		expect  []string
 		mustErr bool
@@ -322,6 +323,89 @@ func TestBuildCandidates(t *testing.T) {
 			expect:  []string{"vex/present.json"},
 		},
 		{
+			// A pattern of files stops at its directory, one of
+			// directories takes all there is under those it matches.
+			name: "excluded-directories",
+			files: map[string]string{
+				"vex/present.json":                vexPolicy,
+				"preview/present.json":            vexPolicy,
+				"preview/vex/deeper/present.json": vexPolicy,
+				"sbom/next/author.json":           sbomPolicy,
+				"sbom/author.json":                sbomPolicy,
+				"previews/present.json":           vexPolicy,
+			},
+			exclude: []string{"preview/", "*/next/"},
+			expect:  []string{"previews/present.json", "sbom/author.json", "vex/present.json"},
+		},
+		{
+			name: "excluded-files-stop-at-the-directory",
+			files: map[string]string{
+				"preview/present.json":     vexPolicy,
+				"preview/vex/present.json": vexPolicy,
+			},
+			exclude: []string{"preview/*"},
+			expect:  []string{"preview/vex/present.json"},
+		},
+		{
+			name:    "bad-exclude-directory-pattern",
+			files:   map[string]string{"present.json": vexPolicy},
+			exclude: []string{"[bad/"},
+			mustErr: true,
+		},
+		{
+			// The paths are still those of the collection, and what
+			// is outside is not read: not even to fail on it.
+			name: "only",
+			files: map[string]string{
+				"vex/present.json":         vexPolicy,
+				"vex/broken.hjson":         `{ id: [`,
+				"preview/present.json":     vexPolicy,
+				"preview/vex/present.json": vexPolicy,
+				"previews/present.json":    vexPolicy,
+				"sbom/author.json":         sbomPolicy,
+			},
+			only:   []string{"preview/", "./sbom/author.json"},
+			expect: []string{"preview/present.json", "preview/vex/present.json", "sbom/author.json"},
+		},
+		{
+			name: "only-with-the-rest-of-the-rules",
+			files: map[string]string{
+				"preview/present.json":          vexPolicy,
+				"preview/parts/.noindex":        "",
+				"preview/parts/present.json":    vexPolicy,
+				"preview/_wip/present.json":     vexPolicy,
+				"preview/wip/present.json":      vexPolicy,
+				"preview/testdata/present.json": vexPolicy,
+			},
+			only:    []string{"preview"},
+			exclude: []string{"preview/wip/"},
+			expect:  []string{"preview/present.json"},
+		},
+		{
+			name:   "only-the-whole-collection",
+			files:  map[string]string{"vex/present.json": vexPolicy, "sbom/author.json": sbomPolicy},
+			only:   []string{"."},
+			expect: []string{"sbom/author.json", "vex/present.json"},
+		},
+		{
+			name:    "only-not-there",
+			files:   map[string]string{"vex/present.json": vexPolicy},
+			only:    []string{"preview"},
+			mustErr: true,
+		},
+		{
+			name:    "only-outside",
+			files:   map[string]string{"vex/present.json": vexPolicy},
+			only:    []string{"../elsewhere"},
+			mustErr: true,
+		},
+		{
+			name:    "only-empty",
+			files:   map[string]string{"vex/present.json": vexPolicy},
+			only:    []string{" "},
+			mustErr: true,
+		},
+		{
 			name:    "bad-exclude-pattern",
 			files:   map[string]string{"vex/present.json": vexPolicy},
 			exclude: []string{"[bad"},
@@ -346,7 +430,7 @@ func TestBuildCandidates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := writeCollection(t, tc.files)
-			idx, err := NewBuilder(WithExclude(tc.exclude...)).Build(dir)
+			idx, err := NewBuilder(WithOnly(tc.only...), WithExclude(tc.exclude...)).Build(dir)
 			if tc.mustErr {
 				require.Error(t, err)
 				return
@@ -419,4 +503,32 @@ func TestBuildNoIndexReferences(t *testing.T) {
 	require.Equal(t, 1, unindexed, "the set still references the material: %v", paths)
 	require.Equal(t, 1, indexed, "%v", paths)
 	require.Equal(t, []string{"sets/sbom.hjson"}, entryAt(t, idx, "vex/present.hjson").GetUsedBy())
+}
+
+// An index of a part of the collection is one of the collection: its
+// entries are where they are in it, and what they reference outside of the
+// part is named and resolves to no entry.
+func TestBuildOnlyReferences(t *testing.T) {
+	t.Parallel()
+	dir := writeCollection(t, map[string]string{
+		"preview/sets/sbom.hjson":   sbomSet,
+		"sbom/author.hjson":         sbomPolicy,
+		"vex/present.hjson":         vexPolicy,
+		"preview/vex/present.hjson": strings.ReplaceAll(vexPolicy, "Has VEX", "Has VEX, next"),
+	})
+
+	idx, err := NewBuilder(WithSource(Source(testLocator, testCommit)), WithOnly("preview")).Build(dir)
+	require.NoError(t, err)
+	require.Equal(t, []string{"preview/sets/sbom.hjson", "preview/vex/present.hjson"}, entryPaths(idx))
+
+	set := entryAt(t, idx, "preview/sets/sbom.hjson")
+	require.Contains(t, set.GetLocation().GetUri(), "preview/sets/sbom.hjson")
+	var outside int
+	for _, ref := range set.GetUses() {
+		if strings.Contains(ref.GetUri(), "sbom/author") || strings.Contains(ref.GetUri(), "vex/present") {
+			outside++
+			require.Empty(t, ref.GetPath(), "%s is not in the index", ref.GetUri())
+		}
+	}
+	require.Equal(t, 2, outside, "the set still references what is outside the part")
 }
