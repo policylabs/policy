@@ -433,3 +433,20 @@ func TestCompilerKeepsTheLaterMinAmpelVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestCompilerWithEmptyStore(t *testing.T) {
+	t.Parallel()
+	compiler := NewCompiler(WithPinnedReferences(true))
+	compiler.Options.MaxRemoteRecursion = 7
+
+	fresh := compiler.WithEmptyStore()
+	require.NotSame(t, compiler, fresh)
+	require.NotSame(t, compiler.Store, fresh.Store)
+	require.NotNil(t, fresh.Store)
+
+	// The rest is that of the compiler it comes from
+	require.Same(t, compiler.Fetcher, fresh.Fetcher)
+	require.Equal(t, compiler.Options, fresh.Options)
+	require.True(t, fresh.Options.RequirePinnedReferences)
+	require.Equal(t, 7, fresh.Options.MaxRemoteRecursion)
+}

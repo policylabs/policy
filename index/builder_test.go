@@ -532,3 +532,39 @@ func TestBuildOnlyReferences(t *testing.T) {
 	}
 	require.Equal(t, 2, outside, "the set still references what is outside the part")
 }
+
+// The materials of a collection are compiled apart: two of them may each
+// reference its own material under the same ID, as a set and its next
+// version do with the policy each one takes.
+func TestBuildSameIDInTwoMaterials(t *testing.T) {
+	t.Parallel()
+	set := func(id, policyPath string) string {
+		return `{
+    "id": "` + id + `",
+    "meta": { "name": "` + id + `" },
+    "policies": [
+        { "id": "vex-present", "source": { "location": { "uri": "$/` + policyPath + `" } } }
+    ]
+}`
+	}
+	next := strings.ReplaceAll(vexPolicy, "https://openvex.dev/ns/v0.2.0", "https://openvex.dev/ns/v0.3.0")
+	dir := writeCollection(t, map[string]string{
+		"vex/present.hjson":         vexPolicy,
+		"preview/vex/present.hjson": next,
+		"sets/vex.hjson":            set("vex-set", "vex/present.hjson"),
+		"preview/sets/vex.hjson":    set("vex-set", "preview/vex/present.hjson"),
+	})
+
+	idx, err := NewBuilder(WithSource(Source(testLocator, testCommit))).Build(dir)
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		"preview/sets/vex.hjson", "preview/vex/present.hjson", "sets/vex.hjson", "vex/present.hjson",
+	}, entryPaths(idx))
+
+	// Each set is indexed with the policy it references, not with the
+	// one the other brought in under the same ID
+	require.Equal(t, []string{"https://openvex.dev/ns/v0.2.0"}, entryAt(t, idx, "sets/vex.hjson").GetPredicateTypes())
+	require.Equal(t, []string{"https://openvex.dev/ns/v0.3.0"}, entryAt(t, idx, "preview/sets/vex.hjson").GetPredicateTypes())
+	require.Equal(t, []string{"sets/vex.hjson"}, entryAt(t, idx, "vex/present.hjson").GetUsedBy())
+	require.Equal(t, []string{"preview/sets/vex.hjson"}, entryAt(t, idx, "preview/vex/present.hjson").GetUsedBy())
+}
