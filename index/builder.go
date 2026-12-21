@@ -40,6 +40,15 @@ const (
 	// does, together with the directories starting with a dot or an
 	// underscore.
 	testdataDir = "testdata"
+
+	// NoIndexFile is the name of the file that keeps a directory, and
+	// those under it, out of the index. What it holds is not read: it
+	// only has to be there. It is for the materials a collection has for
+	// its other materials to reference and not for its users to find, as
+	// the parts a policy set is assembled from. They are still materials
+	// of the collection: a reference to one resolves, it is just to
+	// nothing in the index.
+	NoIndexFile = ".noindex"
 )
 
 // Options configure a Builder.
@@ -125,8 +134,9 @@ type material struct {
 // Build indexes the collection of policy materials under dir.
 //
 // Every .json and .hjson file under dir is a candidate, except those in
-// directories named testdata or starting with a dot or an underscore, and
-// those excluded in the options. A .json file that is not a policy material
+// directories named testdata or starting with a dot or an underscore, those
+// in a directory that has a NoIndexFile or under one, and those excluded in
+// the options. A .json file that is not a policy material
 // is skipped; an .hjson file that does not parse fails the build, as do
 // materials that parse but do not compile.
 //
@@ -173,6 +183,13 @@ func (b *Builder) readMaterials(dir string) ([]*material, map[string]string, err
 		}
 		if d.IsDir() {
 			if p != dir && skipDir(d.Name()) {
+				return fs.SkipDir
+			}
+			unindexed, err := noIndex(p)
+			if err != nil {
+				return err
+			}
+			if unindexed {
 				return fs.SkipDir
 			}
 			return nil
@@ -229,6 +246,18 @@ func (b *Builder) readMaterials(dir string) ([]*material, map[string]string, err
 // skipDir reports if a directory is not walked.
 func skipDir(name string) bool {
 	return name == testdataDir || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+}
+
+// noIndex reports if a directory has the file that keeps it out of the
+// index. Anything of that name counts, whatever it is.
+func noIndex(dir string) (bool, error) {
+	if _, err := os.Lstat(filepath.Join(dir, NoIndexFile)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("looking for %s in %s: %w", NoIndexFile, dir, err)
+	}
+	return true, nil
 }
 
 // excluded reports if a path matches one of the exclusion patterns.
