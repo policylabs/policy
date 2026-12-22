@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	intoto "github.com/in-toto/attestation/go/v1"
+	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -567,6 +568,107 @@ func TestAssemblePolicyGroupChain(t *testing.T) {
 			if tc.name == "inherited" {
 				assembled.GetChain()[0].GetPredicate().Type = "changed"
 				require.Equal(t, "https://example.com/remote", referenced.GetChain()[0].GetPredicate().GetType())
+			}
+		})
+	}
+}
+
+// TestAssemblePolicyGroupCommon checks that a group referenced from another
+// document keeps its common section: the context values its policies and
+// its chain read, and the identities its evidence has to be signed by. What
+// is set where the group is referenced stands: a context value of the same
+// name, and the identities when there are any.
+func TestAssemblePolicyGroupCommon(t *testing.T) {
+	t.Parallel()
+
+	source := &api.PolicyGroupRef{
+		Location: &intoto.ResourceDescriptor{Uri: "git+https://example.com/policies#group.json"},
+	}
+	value := func(description string) *api.ContextVal {
+		return &api.ContextVal{Type: api.ContextTypeString, Description: &description}
+	}
+	identity := func(id string) *sapi.Identity { return &sapi.Identity{Id: id} }
+	remote := func() *api.PolicyGroup {
+		return &api.PolicyGroup{
+			Id: "remote",
+			Common: &api.PolicySetCommon{
+				Context:    map[string]*api.ContextVal{"org": value("remote org"), "branch": value("remote branch")},
+				Identities: []*sapi.Identity{identity("remote-signer")},
+			},
+			Blocks: []*api.PolicyBlock{{Id: "block"}},
+		}
+	}
+
+	for _, tc := range []struct {
+		name       string
+		group      *api.PolicyGroup
+		context    map[string]string
+		identities []string
+	}{
+		{
+			name:       "inherited",
+			group:      &api.PolicyGroup{Source: source},
+			context:    map[string]string{"org": "remote org", "branch": "remote branch"},
+			identities: []string{"remote-signer"},
+		},
+		{
+			name: "local-values-stand",
+			group: &api.PolicyGroup{
+				Source: source,
+				Common: &api.PolicySetCommon{
+					Context:    map[string]*api.ContextVal{"org": value("local org"), "repo": value("local repo")},
+					Identities: []*sapi.Identity{identity("local-signer")},
+				},
+			},
+			context:    map[string]string{"org": "local org", "branch": "remote branch", "repo": "local repo"},
+			identities: []string{"local-signer"},
+		},
+		{
+			name: "local-context-alone",
+			group: &api.PolicyGroup{
+				Source: source,
+				Common: &api.PolicySetCommon{Context: map[string]*api.ContextVal{"repo": value("local repo")}},
+			},
+			context:    map[string]string{"org": "remote org", "branch": "remote branch", "repo": "local repo"},
+			identities: []string{"remote-signer"},
+		},
+		{
+			name: "not-a-reference",
+			group: &api.PolicyGroup{
+				Id:     "local",
+				Common: &api.PolicySetCommon{Context: map[string]*api.ContextVal{"repo": value("local repo")}},
+			},
+			context:    map[string]string{"repo": "local repo"},
+			identities: []string{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			referenced := remote()
+			assembled, err := (&defaultCompilerImpl{}).assemblePolicyGroup(
+				&CompilerOptions{}, tc.group, &groupStore{group: referenced},
+			)
+			require.NoError(t, err)
+
+			context := map[string]string{}
+			for name, def := range assembled.GetCommon().GetContext() {
+				context[name] = def.GetDescription()
+			}
+			require.Equal(t, tc.context, context)
+
+			identities := []string{}
+			for _, id := range assembled.GetCommon().GetIdentities() {
+				identities = append(identities, id.GetId())
+			}
+			require.Equal(t, tc.identities, identities)
+
+			// The assembled group has its own copy of what it inherits.
+			if tc.name == "inherited" {
+				changed := "changed"
+				assembled.GetCommon().GetContext()["org"].Description = &changed
+				assembled.GetCommon().GetIdentities()[0].Id = changed
+				require.Equal(t, "remote org", referenced.GetCommon().GetContext()["org"].GetDescription())
+				require.Equal(t, "remote-signer", referenced.GetCommon().GetIdentities()[0].GetId())
 			}
 		})
 	}

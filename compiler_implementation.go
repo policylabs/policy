@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 
+	sapi "github.com/policylabs/signer/api/v1"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
 
@@ -601,6 +602,40 @@ func (dci *defaultCompilerImpl) assemblePolicyGroup(opts *CompilerOptions, grp *
 		// Inherit the group ID from the remote group if local is empty
 		if assembledGroup.GetId() == "" {
 			assembledGroup.Id = remotePolicyGroup.GetId()
+		}
+
+		// So does its common section: the context values its policies and
+		// its chain read, and the identities its evidence has to be signed
+		// by. What is set where the group is referenced stands, as it does
+		// in a policy: a context value of the same name, and the identities
+		// when there are any. The references are not inherited: they name
+		// what the remote group was assembled from.
+		if remoteCommon := remotePolicyGroup.GetCommon(); remoteCommon != nil {
+			if assembledGroup.GetCommon() == nil {
+				assembledGroup.Common = &api.PolicySetCommon{}
+			}
+			for name, def := range remoteCommon.GetContext() {
+				if _, ok := assembledGroup.GetCommon().GetContext()[name]; ok {
+					continue
+				}
+				cloned, ok := proto.Clone(def).(*api.ContextVal)
+				if !ok {
+					return nil, fmt.Errorf("unable to clone the context of the referenced group")
+				}
+				if assembledGroup.GetCommon().Context == nil {
+					assembledGroup.GetCommon().Context = map[string]*api.ContextVal{}
+				}
+				assembledGroup.GetCommon().Context[name] = cloned
+			}
+			if len(assembledGroup.GetCommon().GetIdentities()) == 0 {
+				for _, id := range remoteCommon.GetIdentities() {
+					cloned, ok := proto.Clone(id).(*sapi.Identity)
+					if !ok {
+						return nil, fmt.Errorf("unable to clone the identities of the referenced group")
+					}
+					assembledGroup.GetCommon().Identities = append(assembledGroup.GetCommon().Identities, cloned)
+				}
+			}
 		}
 
 		// The chain of the remote group comes with it. Its policies read
