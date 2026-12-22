@@ -491,3 +491,83 @@ func TestExtractRemotePolicyGroupReferences(t *testing.T) {
 		})
 	}
 }
+
+// groupStore is a storage backend that answers every group reference with
+// the one group it holds.
+type groupStore struct {
+	StorageBackend
+	group *api.PolicyGroup
+}
+
+func (gs *groupStore) GetReferencedGroup(api.RemoteReference) (*api.PolicyGroup, error) {
+	return gs.group, nil
+}
+
+// TestAssemblePolicyGroupChain checks that a group referenced from another
+// document keeps its chain: the evidence of its policies is about the
+// subject the chain leads to, so a group assembled without it is evaluated
+// on another subject. A chain set where the group is referenced stands.
+func TestAssemblePolicyGroupChain(t *testing.T) {
+	t.Parallel()
+
+	link := func(predicateType string) *api.ChainLink {
+		return &api.ChainLink{
+			Source: &api.ChainLink_Predicate{
+				Predicate: &api.ChainedPredicate{Type: predicateType, Selector: "predicate.data.subject"},
+			},
+		}
+	}
+	source := &api.PolicyGroupRef{
+		Location: &intoto.ResourceDescriptor{Uri: "git+https://example.com/policies#group.json"},
+	}
+	remote := func() *api.PolicyGroup {
+		return &api.PolicyGroup{
+			Id:     "remote",
+			Chain:  []*api.ChainLink{link("https://example.com/remote")},
+			Blocks: []*api.PolicyBlock{{Id: "block"}},
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		group  *api.PolicyGroup
+		expect []string
+	}{
+		{
+			name:   "inherited",
+			group:  &api.PolicyGroup{Source: source},
+			expect: []string{"https://example.com/remote"},
+		},
+		{
+			name:   "local-chain-stands",
+			group:  &api.PolicyGroup{Source: source, Chain: []*api.ChainLink{link("https://example.com/local")}},
+			expect: []string{"https://example.com/local"},
+		},
+		{
+			name:   "not-a-reference",
+			group:  &api.PolicyGroup{Id: "local", Chain: []*api.ChainLink{link("https://example.com/local")}},
+			expect: []string{"https://example.com/local"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			referenced := remote()
+			assembled, err := (&defaultCompilerImpl{}).assemblePolicyGroup(
+				&CompilerOptions{}, tc.group, &groupStore{group: referenced},
+			)
+			require.NoError(t, err)
+
+			types := []string{}
+			for _, l := range assembled.GetChain() {
+				types = append(types, l.GetPredicate().GetType())
+			}
+			require.Equal(t, tc.expect, types)
+
+			// The assembled group has its own copy of the chain.
+			if tc.name == "inherited" {
+				assembled.GetChain()[0].GetPredicate().Type = "changed"
+				require.Equal(t, "https://example.com/remote", referenced.GetChain()[0].GetPredicate().GetType())
+			}
+		})
+	}
+}
