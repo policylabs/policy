@@ -603,6 +603,20 @@ func (dci *defaultCompilerImpl) assemblePolicyGroup(opts *CompilerOptions, grp *
 			assembledGroup.Id = remotePolicyGroup.GetId()
 		}
 
+		// The chain of the remote group comes with it. Its policies read
+		// their evidence from the subject the chain leads to, so without it
+		// the group would be evaluated on another subject. A chain set where
+		// the group is referenced stands, as it does in a policy.
+		if len(assembledGroup.GetChain()) == 0 {
+			for _, link := range remotePolicyGroup.GetChain() {
+				cloned, ok := proto.Clone(link).(*api.ChainLink)
+				if !ok {
+					return nil, fmt.Errorf("unable to clone the chain of the referenced group")
+				}
+				assembledGroup.Chain = append(assembledGroup.Chain, cloned)
+			}
+		}
+
 		// Nil the group source to mimic how we handle it in remote policies.
 		assembledGroup.Source = nil
 
