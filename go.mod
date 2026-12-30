@@ -10,11 +10,11 @@ require (
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/hjson/hjson-go/v4 v4.7.1
 	github.com/in-toto/attestation v1.2.0
-	github.com/olareg/olareg v0.2.2
+	github.com/olareg/olareg v0.3.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/policylabs/collector v0.5.1
 	github.com/policylabs/signer v0.8.1
-	github.com/regclient/regclient v0.12.0
+	github.com/regclient/regclient v0.12.1
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
@@ -26,7 +26,7 @@ require (
 	github.com/docker/libtrust v0.0.0-20160708172513-aabc10ec26b7 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/nozzle/throttler v0.0.0-20180817012639-2ea982251481 // indirect
 	github.com/policylabs/predicates v0.6.2 // indirect
 	github.com/sudo-bmitch/oci-digest v0.1.2 // indirect
@@ -146,7 +146,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/exp v0.0.0-20260820142414-ca536658362e // indirect
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.65.0 // indirect
